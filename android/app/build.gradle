@@ -1,0 +1,79 @@
+apply plugin: 'com.android.application'
+
+def envAppId = System.getenv('APP_ID') ?: 'com.zypto.app'
+def envVersionCode = (System.getenv('VERSION_CODE') ?: '1').toInteger()
+def envVersionName = System.getenv('VERSION_NAME') ?: '1.0.0'
+def keystorePath = System.getenv('KEYSTORE_FILE')
+def keystorePassword = System.getenv('KEYSTORE_PASSWORD')
+def keyAliasValue = System.getenv('KEY_ALIAS')
+def keyPasswordValue = System.getenv('KEY_PASSWORD')
+def hasSigningConfig = keystorePath && file(keystorePath).exists() && keystorePassword && keyAliasValue && keyPasswordValue
+
+android {
+    namespace = "com.zypto.app"
+    compileSdk = rootProject.ext.compileSdkVersion
+
+    defaultConfig {
+        applicationId envAppId
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode envVersionCode
+        versionName envVersionName
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+
+    signingConfigs {
+        release {
+            if (hasSigningConfig) {
+                storeFile file(keystorePath)
+                storePassword keystorePassword
+                keyAlias keyAliasValue
+                keyPassword keyPasswordValue
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            if (hasSigningConfig) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+}
+
+repositories {
+    flatDir {
+        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    implementation project(':capacitor-cordova-android-plugins')
+}
+
+apply from: 'capacitor.build.gradle'
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.exists() && servicesJSON.text?.trim()) {
+        apply plugin: 'com.google.gms.google-services'
+    } else {
+        logger.warn("google-services.json missing or empty — native Google Sign-In will not work until added.")
+    }
+} catch (Exception e) {
+    logger.warn("google-services.json not found, google-services plugin not applied.")
+}

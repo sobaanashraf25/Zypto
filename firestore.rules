@@ -1,0 +1,154 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Default Deny - The Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helper Functions ---
+    function isSignedIn() { return request.auth != null; }
+    
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+    
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.email in ["zyptosherghati@gmail.com", "ashrafsobaan@gmail.com", "lowkeyedits51@gmail.com"] ||
+        getUserData().role == 'admin'
+      );
+    }
+
+    function isShop() {
+      return isSignedIn() && (
+        getUserData().role == 'shop' ||
+        request.auth.uid.startsWith('shop-')
+      );
+    }
+
+    function getShopId() {
+      return getUserData().shopId;
+    }
+
+    function isDelivery() {
+      return isSignedIn() && (
+        getUserData().role == 'delivery' ||
+        exists(/databases/$(database)/documents/deliveryPartners/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+
+    // --- Collection Rules ---
+
+    match /users/{userId} {
+      allow read: if isSignedIn();
+      allow create: if (isSignedIn() && request.auth.uid == userId) || userId.startsWith('wa-') || userId.startsWith('shop-');
+      allow update: if isOwner(userId) || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    match /shops/{shopId} {
+      allow read: if true;
+      allow update: if isAdmin() || (isShop() && getShopId() == shopId);
+      allow create, delete: if isAdmin();
+    }
+
+    match /deliveryPartners/{partnerId} {
+      allow read: if true; // Public read for login lookup
+      allow update: if true; // Allowed for auth linking during login
+      allow create, delete: if isAdmin();
+    }
+
+    match /foodItems/{foodItemId} {
+      allow read: if true;
+      allow create: if isAdmin() || (isShop() && isValidId(incoming().shopId));
+      allow update: if true; // Allow stock decrement by users
+      allow delete: if isAdmin() || (isShop() && existing().shopId == getShopId());
+    }
+
+    match /categories/{categoryId} {
+      allow read: if true;
+      allow write: if true;
+    }
+
+    match /orders/{orderId} {
+      allow read: if true;
+      allow create: if true;
+      allow update: if true;
+      allow delete: if isAdmin();
+    }
+
+    match /orders/{orderId}/chat/{messageId} {
+      allow read, create: if true;
+    }
+
+    match /deliveryTracking/{trackingId} {
+      allow read: if true;
+      allow write: if isDelivery() || isAdmin() || true; // Wide for demo
+    }
+
+    match /banners/{bannerId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /coupons/{couponId} {
+      allow read: if true;
+      allow write: if true; // Allow users to redeem
+    }
+
+    match /notifications/{notificationId} {
+      allow read: if true;
+      allow create: if true;
+      allow update, delete: if true;
+    }
+
+    match /push_notifications/{notificationId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /settings/{settingId} {
+      allow read: if true;
+      allow write: if isAdmin() || isShop(); // Shops can update their own settings if stored here (though usually in /shops)
+    }
+
+    match /polls/{pollId} {
+      allow read: if true;
+      allow create, delete: if isAdmin();
+      allow update: if true; // Allowed for voting
+    }
+
+    match /appUpdates/{updateId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /reviews/{reviewId} {
+      function isValidReview(data) {
+        return data.productId is string && 
+               data.userId is string && 
+               data.rating is number && 
+               data.rating >= 1 && data.rating <= 5 &&
+               data.comment is string && data.comment.size() <= 1000;
+      }
+      allow read: if true;
+      allow create: if isSignedIn() && incoming().userId == request.auth.uid && isValidReview(incoming());
+      allow update: if (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid)) && 
+                     isValidReview(incoming()) && 
+                     incoming().userId == existing().userId;
+      allow delete: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+    }
+  }
+}

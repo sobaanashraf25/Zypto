@@ -1,0 +1,13 @@
+{
+	"appId": "com.zypto.app",
+	"appName": "Zypto",
+	"webDir": "dist",
+	"plugins": {
+		"FirebaseAuthentication": {
+			"skipNativeAuth": false,
+			"providers": [
+				"google.com"
+			]
+		}
+	}
+}

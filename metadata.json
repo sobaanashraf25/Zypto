@@ -1,0 +1,5 @@
+{
+  "name": "Zypto",
+  "description": "Ultra-fast hyper-local delivery app. Features multi-vendor support, live order tracking with maps, real-time driver updates, and smart search.",
+  "requestFramePermissions": ["geolocation"]
+}

@@ -1,0 +1,249 @@
+{
+  "entities": {
+    "users": {
+      "title": "User",
+      "description": "User profile information",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "role": { "type": "string", "enum": ["user", "admin", "delivery"] },
+        "address": { "type": "string" },
+        "location": {
+          "type": "object",
+          "properties": {
+            "lat": { "type": "number" },
+            "lng": { "type": "number" }
+          }
+        },
+        "favorites": { "type": "array", "items": { "type": "string" } },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "phone", "role"]
+    },
+    "deliveryPartners": {
+      "title": "Delivery Partner",
+      "description": "Delivery partner information and status",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "active": { "type": "boolean" },
+        "vehicleNumber": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "isAvailable": { "type": "boolean" },
+        "currentLocation": {
+          "type": "object",
+          "properties": {
+            "lat": { "type": "number" },
+            "lng": { "type": "number" }
+          }
+        },
+        "lastLocationUpdate": { "type": "string", "format": "date-time" },
+        "stats": {
+          "type": "object",
+          "properties": {
+            "trips": { "type": "number" },
+            "earnings": { "type": "number" }
+          }
+        }
+      },
+      "required": ["name", "phone", "active"]
+    },
+    "categories": {
+      "title": "Category",
+      "description": "Food categories",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "image": { "type": "string" }
+      },
+      "required": ["name", "image"]
+    },
+    "foodItems": {
+      "title": "Food Item",
+      "description": "Menu items",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "price": { "type": "number" },
+        "rating": { "type": "number" },
+        "categoryId": { "type": "string" },
+        "shopIds": { "type": "array", "items": { "type": "string" } },
+        "image": { "type": "string" },
+        "isFeatured": { "type": "boolean" }
+      },
+      "required": ["name", "price", "categoryId", "image"]
+    },
+    "orders": {
+      "title": "Order",
+      "description": "Customer orders",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "items": { "type": "array" },
+        "total": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "preparing", "out-for-delivery", "delivered", "cancelled"] },
+        "paymentMethod": { "type": "string", "enum": ["COD", "UPI"] },
+        "paymentId": { "type": "string" },
+        "paymentStatus": { "type": "string", "enum": ["pending", "pending_verification", "paid", "failed"] },
+        "upiRefId": { "type": "string" },
+        "upiOrderId": { "type": "string" },
+        "address": { "type": "string" },
+        "userLocation": {
+          "type": "object",
+          "properties": {
+            "lat": { "type": "number" },
+            "lng": { "type": "number" }
+          }
+        },
+        "shopLocation": {
+          "type": "object",
+          "properties": {
+            "lat": { "type": "number" },
+            "lng": { "type": "number" }
+          }
+        },
+        "otp": { "type": "string" },
+        "deliveryPartnerId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "items", "total", "status", "address"]
+    },
+    "deliveryTracking": {
+      "title": "Delivery Tracking",
+      "description": "Real-time delivery location",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string" },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderId", "lat", "lng"]
+    },
+    "shops": {
+      "title": "Shop",
+      "description": "Restaurant shop information",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "image": { "type": "string" },
+        "address": { "type": "string" },
+        "phone": { "type": "string" },
+        "rating": { "type": "number" },
+        "active": { "type": "boolean" }
+      },
+      "required": ["name", "image", "address", "phone"]
+    },
+    "banners": {
+      "title": "Banner",
+      "description": "Promotional banners",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "image": { "type": "string" },
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "link": { "type": "string" },
+        "active": { "type": "boolean" }
+      },
+      "required": ["image", "title", "active"]
+    },
+    "coupons": {
+      "title": "Coupon",
+      "description": "Discount coupons",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "code": { "type": "string" },
+        "discountType": { "type": "string", "enum": ["percentage", "fixed"] },
+        "discountValue": { "type": "number" },
+        "minOrder": { "type": "number" },
+        "maxUsage": { "type": "number" },
+        "usedCount": { "type": "number" },
+        "expiryDate": { "type": "string", "format": "date-time" },
+        "active": { "type": "boolean" }
+      },
+      "required": ["code", "discountType", "discountValue", "active"]
+    },
+    "notifications": {
+      "title": "Notification",
+      "description": "System notifications",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "type": { "type": "string", "enum": ["order", "coupon", "system"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "body", "type", "createdAt"]
+    },
+    "reviews": {
+      "title": "Review",
+      "description": "Customer reviews for products and orders",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "productId": { "type": "string" },
+        "itemName": { "type": "string" },
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "userPhoto": { "type": "string" },
+        "rating": { "type": "number" },
+        "deliveryRating": { "type": "number" },
+        "comment": { "type": "string" },
+        "orderId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["productId", "userId", "rating", "comment", "createdAt"]
+    },
+    "chatMessages": {
+      "title": "Chat Message",
+      "description": "Messages exchanged between customer and partner",
+      "type": "object",
+      "properties": {
+        "text": { "type": "string" },
+        "sender": { "type": "string", "enum": ["customer", "partner"] },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["text", "sender", "timestamp"]
+    },
+    "settings": {
+      "title": "Settings",
+      "description": "Public platform configuration",
+      "type": "object",
+      "properties": {
+        "isOpen": { "type": "boolean" },
+        "shopName": { "type": "string" },
+        "shopAddress": { "type": "string" },
+        "shopPhone": { "type": "string" }
+      }
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": "users", "description": "User profiles" },
+    "/categories/{categoryId}": { "schema": "categories", "description": "Food categories" },
+    "/foodItems/{foodItemId}": { "schema": "foodItems", "description": "Menu items" },
+    "/orders/{orderId}": { "schema": "orders", "description": "Customer orders" },
+    "/orders/{orderId}/chat/{messageId}": { "schema": "chatMessages", "description": "Order chat messages" },
+    "/deliveryTracking/{trackingId}": { "schema": "deliveryTracking", "description": "Real-time delivery location" },
+    "/shops/{shopId}": { "schema": "shops", "description": "Restaurant shops" },
+    "/deliveryPartners/{partnerId}": { "schema": "deliveryPartners", "description": "Delivery partners" },
+    "/banners/{bannerId}": { "schema": "banners", "description": "Promotional banners" },
+    "/coupons/{couponId}": { "schema": "coupons", "description": "Discount coupons" },
+    "/notifications/{notificationId}": { "schema": "notifications", "description": "System notifications" },
+    "/reviews/{reviewId}": { "schema": "reviews", "description": "Product and order reviews" },
+    "/settings/{settingId}": { "schema": "settings", "description": "Global platform settings" }
+  }
+}
