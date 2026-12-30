@@ -14,7 +14,7 @@ import { useAppContext } from '../context/AppContext';
 import { formatTime, formatDate, safeGetDate } from '../lib/dateUtils';
 import { sendOrderUpdateEmail } from '../services/emailService';
 import { uploadImageToImgbb } from '../services/imgbbService';
-import { watchLocation, clearWatch } from '../lib/location';
+import { getCurrentLocation, watchLocation, clearWatch } from '../lib/location';
 import { claimOrderForPartner } from '../lib/inventory';
 
 interface Message {
@@ -201,42 +201,54 @@ const DeliveryPartner: React.FC = () => {
 
   useEffect(() => {
     let watchId: string | undefined;
+    let cancelled = false;
+
+    const pushCoords = (coords: { lat: number; lng: number }, force = false) => {
+      if (cancelled || !partner?.id) return;
+      const now = Date.now();
+      // Immediate first push; throttle subsequent writes to 15s to protect free-tier Firestore write quota
+      if (!force && lastLocationWriteRef.current > 0 && now - lastLocationWriteRef.current < 15000) return;
+      lastLocationWriteRef.current = now;
+
+      const { lat, lng } = coords;
+      const isoNow = new Date().toISOString();
+
+      setPartner((prev: any) => (prev ? { ...prev, currentLocation: { lat, lng } } : prev));
+
+      updateDoc(doc(db, 'deliveryPartners', partner.id), {
+        currentLocation: { lat, lng },
+        lastLocationUpdate: isoNow,
+      }).catch(() => {});
+
+      const activeDeliveries = ordersRef.current.filter(
+        (o) => o.status === 'out-for-delivery' && o.deliveryPartnerId === partner.id
+      );
+      for (const order of activeDeliveries) {
+        updateDoc(doc(db, 'orders', order.id), {
+          driverLocation: { lat, lng },
+        }).catch(() => {});
+
+        setDoc(
+          doc(db, 'deliveryTracking', order.id),
+          {
+            orderId: order.id,
+            lat,
+            lng,
+            updatedAt: isoNow,
+          },
+          { merge: true }
+        ).catch(() => {});
+      }
+    };
 
     const setupWatch = async () => {
       if (isOnline && partner?.id) {
+        const initial = await getCurrentLocation({ silent: true });
+        if (initial && !cancelled) {
+          pushCoords(initial, true);
+        }
         watchId = await watchLocation(async (coords) => {
-          const now = Date.now();
-          // Throttle writes to once every 15s to protect free-tier Firestore write quota
-          if (now - lastLocationWriteRef.current < 15000) return;
-          lastLocationWriteRef.current = now;
-
-          const { lat, lng } = coords;
-          const isoNow = new Date().toISOString();
-
-          updateDoc(doc(db, 'deliveryPartners', partner.id), {
-            currentLocation: { lat, lng },
-            lastLocationUpdate: isoNow,
-          }).catch(() => {});
-
-          const activeDeliveries = ordersRef.current.filter(
-            (o) => o.status === 'out-for-delivery' && o.deliveryPartnerId === partner.id
-          );
-          for (const order of activeDeliveries) {
-            updateDoc(doc(db, 'orders', order.id), {
-              driverLocation: { lat, lng },
-            }).catch(() => {});
-
-            setDoc(
-              doc(db, 'deliveryTracking', order.id),
-              {
-                orderId: order.id,
-                lat,
-                lng,
-                updatedAt: isoNow,
-              },
-              { merge: true }
-            ).catch(() => {});
-          }
+          pushCoords(coords, false);
         });
       }
     };
@@ -244,6 +256,7 @@ const DeliveryPartner: React.FC = () => {
     setupWatch();
 
     return () => {
+      cancelled = true;
       if (watchId) clearWatch(watchId);
     };
   }, [isOnline, partner?.id]);
@@ -496,8 +509,11 @@ const DeliveryPartner: React.FC = () => {
         )}
       </AnimatePresence>
 
-      <div className="bg-white border-b border-gray-100 shadow-sm sticky top-0 z-50">
-        <div className="max-w-md mx-auto px-6 py-4">
+      <div
+        className="bg-white border-b border-gray-100 shadow-sm sticky top-0 z-50"
+        style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
+      >
+        <div className="max-w-md mx-auto px-5 py-3.5">
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-4">
               <button 
@@ -519,7 +535,7 @@ const DeliveryPartner: React.FC = () => {
               </button>
               <div className="flex flex-col">
                 <div className="flex items-center gap-1.5">
-                  <img src="/zypto-logo.png" alt="Zypto" className="w-5 h-5 rounded-full object-contain shrink-0" />
+                  <img src="/zypto-logo.png" alt="Zypto" className="w-6 h-6 rounded-lg object-cover shrink-0" />
                   <h1 className="text-lg font-black text-gray-900 leading-tight uppercase italic tracking-tighter">Zypto Rider</h1>
                 </div>
                 <div className="flex items-center gap-1.5 mt-0.5">
@@ -610,83 +626,101 @@ const DeliveryPartner: React.FC = () => {
               </div>
 
               <div className="space-y-4 mb-6 mt-2">
-                {order.status === 'out-for-delivery' && partner?.currentLocation && GOOGLE_MAPS_API_KEY && (
-                  <div className="h-64 w-full rounded-2xl overflow-hidden border border-gray-100 shadow-inner z-0 relative">
-                    <GoogleMapsProvider>
-                      <GoogleMap
-                        mapId={GOOGLE_MAPS_MAP_ID}
-                        defaultCenter={{
-                          lat: partner.currentLocation.lat,
-                          lng: partner.currentLocation.lng,
-                        }}
-                        defaultZoom={14}
-                        gestureHandling="greedy"
-                        disableDefaultUI={true}
-                        zoomControl={true}
-                        internalUsageAttributionIds={GMP_ATTRIBUTION_IDS}
-                        style={{ height: '100%', width: '100%' }}
-                      >
-                        <AdvancedMarker
-                          position={{
-                            lat: partner.currentLocation.lat,
-                            lng: partner.currentLocation.lng,
-                          }}
-                          title="Your Location"
-                        >
-                          <Pin background="#0F172A" borderColor="#FFFFFF" glyphColor="#FFFFFF" />
-                        </AdvancedMarker>
+                {order.status === 'out-for-delivery' && (() => {
+                  const originCoords = partner?.currentLocation || order.shopLocation || null;
+                  const customerDestUrl = order.userLocation?.lat && order.userLocation?.lng
+                    ? `https://www.google.com/maps/dir/?api=1&destination=${order.userLocation.lat},${order.userLocation.lng}`
+                    : order.address
+                    ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(order.address)}`
+                    : null;
 
-                        {order.shopLocation && (
-                          <AdvancedMarker
-                            position={{ lat: order.shopLocation.lat, lng: order.shopLocation.lng }}
-                            title={`Shop: ${order.shopName || 'Store'}`}
+                  if (originCoords && GOOGLE_MAPS_API_KEY) {
+                    return (
+                      <div className="h-64 w-full rounded-2xl overflow-hidden border border-gray-100 shadow-inner z-0 relative">
+                        <GoogleMapsProvider>
+                          <GoogleMap
+                            mapId={GOOGLE_MAPS_MAP_ID}
+                            defaultCenter={{ lat: originCoords.lat, lng: originCoords.lng }}
+                            defaultZoom={14}
+                            gestureHandling="greedy"
+                            disableDefaultUI={true}
+                            zoomControl={true}
+                            internalUsageAttributionIds={GMP_ATTRIBUTION_IDS}
+                            style={{ height: '100%', width: '100%' }}
                           >
-                            <div className="bg-primary p-1.5 rounded-full border-2 border-white shadow-lg">
-                              <Store size={14} className="text-white" />
-                            </div>
-                          </AdvancedMarker>
-                        )}
+                            {partner?.currentLocation && (
+                              <AdvancedMarker
+                                position={{
+                                  lat: partner.currentLocation.lat,
+                                  lng: partner.currentLocation.lng,
+                                }}
+                                title="Your Location"
+                              >
+                                <Pin background="#0F172A" borderColor="#FFFFFF" glyphColor="#FFFFFF" />
+                              </AdvancedMarker>
+                            )}
 
-                        {order.userLocation && (
-                          <AdvancedMarker
-                            position={{ lat: order.userLocation.lat, lng: order.userLocation.lng }}
-                            title={`Customer: ${order.userName}`}
+                            {order.shopLocation && (
+                              <AdvancedMarker
+                                position={{ lat: order.shopLocation.lat, lng: order.shopLocation.lng }}
+                                title={`Shop: ${order.shopName || 'Store'}`}
+                              >
+                                <div className="bg-primary p-1.5 rounded-full border-2 border-white shadow-lg">
+                                  <Store size={14} className="text-white" />
+                                </div>
+                              </AdvancedMarker>
+                            )}
+
+                            {order.userLocation && (
+                              <AdvancedMarker
+                                position={{ lat: order.userLocation.lat, lng: order.userLocation.lng }}
+                                title={`Customer: ${order.userName}`}
+                              >
+                                <div className="bg-blue-600 p-1.5 rounded-full border-2 border-white shadow-lg">
+                                  <MapPin size={14} className="text-white" />
+                                </div>
+                              </AdvancedMarker>
+                            )}
+
+                            {order.userLocation && (
+                              <GoogleRouteRenderer
+                                origin={{ lat: originCoords.lat, lng: originCoords.lng }}
+                                destination={{
+                                  lat: order.userLocation.lat,
+                                  lng: order.userLocation.lng,
+                                }}
+                                travelMode="DRIVING"
+                                strokeColor="#E23744"
+                                strokeWeight={5}
+                              />
+                            )}
+                          </GoogleMap>
+                        </GoogleMapsProvider>
+                        {customerDestUrl && (
+                          <a
+                            href={customerDestUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="absolute bottom-3 left-3 bg-white text-gray-900 px-3 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest shadow-xl border border-gray-100 flex items-center gap-1.5"
                           >
-                            <div className="bg-blue-600 p-1.5 rounded-full border-2 border-white shadow-lg">
-                              <MapPin size={14} className="text-white" />
-                            </div>
-                          </AdvancedMarker>
+                            <Navigation size={12} className="text-primary" /> Open Directions
+                          </a>
                         )}
+                      </div>
+                    );
+                  }
 
-                        {order.userLocation && (
-                          <GoogleRouteRenderer
-                            origin={{
-                              lat: partner.currentLocation.lat,
-                              lng: partner.currentLocation.lng,
-                            }}
-                            destination={{
-                              lat: order.userLocation.lat,
-                              lng: order.userLocation.lng,
-                            }}
-                            travelMode="DRIVING"
-                            strokeColor="#E23744"
-                            strokeWeight={5}
-                          />
-                        )}
-                      </GoogleMap>
-                    </GoogleMapsProvider>
-                    {order.userLocation && (
-                      <a
-                        href={`https://www.google.com/maps/dir/?api=1&destination=${order.userLocation.lat},${order.userLocation.lng}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="absolute bottom-3 left-3 bg-white text-gray-900 px-3 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest shadow-xl border border-gray-100 flex items-center gap-1.5"
-                      >
-                        <Navigation size={12} className="text-primary" /> Open Directions
-                      </a>
-                    )}
-                  </div>
-                )}
+                  return customerDestUrl ? (
+                    <a
+                      href={customerDestUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full bg-[#131313] text-[#FFCE00] py-3.5 px-4 rounded-2xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 shadow-sm active:scale-[0.98] transition-transform"
+                    >
+                      <Navigation size={16} /> Open Route in Google Maps
+                    </a>
+                  ) : null;
+                })()}
 
                 <div className="relative h-20 bg-gray-50 rounded-2xl border border-dashed border-gray-200">
                   <div className="absolute top-1/2 left-8 right-8 h-0.5 bg-gray-100 -translate-y-1/2" />
@@ -842,7 +876,11 @@ const DeliveryPartner: React.FC = () => {
                         </a>
                       ) : null}
                       <a 
-                        href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(order.address)}`}
+                        href={
+                          order.userLocation?.lat && order.userLocation?.lng
+                            ? `https://www.google.com/maps/dir/?api=1&destination=${order.userLocation.lat},${order.userLocation.lng}`
+                            : `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(order.address || '')}`
+                        }
                         target="_blank"
                         rel="noopener noreferrer"
                         className="flex-1 bg-white border border-gray-200 py-3 rounded-xl text-xs font-black flex items-center justify-center gap-2 active:scale-95 transition-all uppercase tracking-widest"

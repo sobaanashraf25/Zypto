@@ -25,9 +25,9 @@ const SplashScreen: React.FC = React.memo(() => {
           initial={{ opacity: 0, y: -20, scale: 0.8 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
-          className="w-24 h-24 rounded-full shadow-xl flex items-center justify-center mb-8 overflow-hidden"
+          className="w-24 h-24 rounded-3xl shadow-xl flex items-center justify-center mb-8 overflow-hidden bg-[#FFCE00]"
         >
-          <img src="/zypto-logo.png" alt="Zypto" className="w-full h-full object-contain" />
+          <img src="/zypto-logo.png" alt="Zypto" className="w-full h-full object-cover" />
         </motion.div>
 
         <motion.div

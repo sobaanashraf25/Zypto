@@ -23,8 +23,17 @@ const config: CapacitorConfig = {
   },
   plugins: {
     FirebaseAuthentication: {
-      skipNativeAuth: false,
+      skipNativeAuth: true,
       providers: ['google.com'],
+    },
+    StatusBar: {
+      overlaysWebView: false,
+      style: 'LIGHT',
+      backgroundColor: '#FFCE00',
+    },
+    SplashScreen: {
+      backgroundColor: '#FFCE00',
+      launchShowDuration: 1200,
     },
   },
 };

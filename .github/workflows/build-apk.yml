@@ -148,8 +148,8 @@ jobs:
       - name: Build Signed Customer APK (com.zypto.app)
         env:
           VITE_APP_MODE: user
-          VITE_APP_HOST_URL: ${{ vars.VITE_APP_HOST_URL || 'https://zyptosherghati.netlify.app' }}
-          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://zyptosherghati.netlify.app' }}
+          VITE_APP_HOST_URL: ${{ vars.VITE_APP_HOST_URL || 'https://letszypto.vercel.app' }}
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://letszypto.vercel.app' }}
           VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY }}
           VITE_CLOUDINARY_CLOUD_NAME: ${{ secrets.VITE_CLOUDINARY_CLOUD_NAME }}
           VITE_CLOUDINARY_UPLOAD_PRESET: ${{ secrets.VITE_CLOUDINARY_UPLOAD_PRESET }}
@@ -193,8 +193,8 @@ jobs:
       - name: Build Signed Delivery Partner APK (com.zypto.delivery)
         env:
           VITE_APP_MODE: delivery
-          VITE_APP_HOST_URL: ${{ vars.VITE_APP_HOST_URL || 'https://zyptosherghati.netlify.app' }}
-          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://zyptosherghati.netlify.app' }}
+          VITE_APP_HOST_URL: ${{ vars.VITE_APP_HOST_URL || 'https://letszypto.vercel.app' }}
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://letszypto.vercel.app' }}
           VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY }}
           VITE_CLOUDINARY_CLOUD_NAME: ${{ secrets.VITE_CLOUDINARY_CLOUD_NAME }}
           VITE_CLOUDINARY_UPLOAD_PRESET: ${{ secrets.VITE_CLOUDINARY_UPLOAD_PRESET }}
@@ -237,8 +237,8 @@ jobs:
       - name: Build Signed Shop Partner APK (com.zypto.shop)
         env:
           VITE_APP_MODE: shop
-          VITE_APP_HOST_URL: ${{ vars.VITE_APP_HOST_URL || 'https://zyptosherghati.netlify.app' }}
-          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://zyptosherghati.netlify.app' }}
+          VITE_APP_HOST_URL: ${{ vars.VITE_APP_HOST_URL || 'https://letszypto.vercel.app' }}
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://letszypto.vercel.app' }}
           VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY }}
           VITE_CLOUDINARY_CLOUD_NAME: ${{ secrets.VITE_CLOUDINARY_CLOUD_NAME }}
           VITE_CLOUDINARY_UPLOAD_PRESET: ${{ secrets.VITE_CLOUDINARY_UPLOAD_PRESET }}

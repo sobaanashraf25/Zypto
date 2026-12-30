@@ -4,11 +4,12 @@ import { collection, query, where, getDocs, updateDoc, doc, setDoc, getDoc, limi
 import { signInAnonymously } from 'firebase/auth';
 import { db, auth } from '../firebase';
 import { toast } from 'sonner';
-import { Truck, Phone, Lock, ArrowLeft, ChevronRight, Chrome } from 'lucide-react';
+import { Phone, Lock, ArrowLeft, ChevronRight, Loader2, ShieldCheck, Zap } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useAppContext } from '../context/AppContext';
 import { APP_MODE } from '../config';
 import { performGoogleSignIn } from '../lib/googleAuth';
+import { GoogleLogo } from '../components/GoogleLogo';
 
 const DeliveryLogin: React.FC = () => {
   const { shopSettings } = useAppContext();
@@ -262,94 +263,145 @@ const DeliveryLogin: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-bg-main max-w-md mx-auto flex flex-col">
-      <div className="p-6 min-h-[72px]">
+    <div className="min-h-[100dvh] bg-[#131313] max-w-md mx-auto flex flex-col relative overflow-x-clip font-sans">
+      {/* Dark Brand Hero */}
+      <div
+        className="shrink-0 relative flex flex-col items-center justify-center px-6 pb-8 text-center"
+        style={{ paddingTop: 'max(2.75rem, calc(env(safe-area-inset-top, 0px) + 1.5rem))' }}
+      >
         {APP_MODE !== 'delivery' && (
-          <button onClick={() => navigate('/')} className="p-2 bg-bg-sub rounded-full active:scale-90 transition-all border border-border-subtle">
-            <ArrowLeft size={24} className="text-text-primary" />
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            className="absolute left-5 p-2 bg-white/10 hover:bg-white/20 rounded-full active:scale-95 transition-all text-white"
+            style={{ top: 'max(1rem, calc(env(safe-area-inset-top, 0px) + 0.5rem))' }}
+          >
+            <ArrowLeft size={20} />
           </button>
         )}
-      </div>
 
-      <div className="flex-1 px-8 flex flex-col justify-center">
-        <motion.div 
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="mb-12 text-center"
+        <div className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-56 h-56 rounded-full bg-[#FDD017]/15 blur-3xl" />
+
+        <motion.div
+          initial={{ scale: 0.85, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          transition={{ duration: 0.35, ease: 'easeOut' }}
+          className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-3xl shadow-[0_14px_40px_rgba(255,206,0,0.3)] ring-2 ring-[#FFCE00]/40 overflow-hidden bg-[#FFCE00] mb-4"
         >
           <img
             src="/zypto-logo.png"
             alt="Zypto Rider"
-            className="w-24 h-24 rounded-full object-contain mx-auto mb-6 shadow-xl"
+            className="w-full h-full object-cover"
+            draggable={false}
           />
-          <h1 className="text-3xl font-black text-text-primary tracking-tight">
-            {APP_MODE === 'delivery' ? 'Zypto Rider' : `${shopSettings?.shopName || 'Zypto'} Partner`}
-          </h1>
-          <p className="text-sm text-text-secondary mt-2 font-medium">Login to start your shift</p>
         </motion.div>
 
-        <form onSubmit={handleLogin} className="space-y-6">
-          <div className="space-y-2">
-            <label className="text-[12px] font-black text-text-muted uppercase tracking-[0.2em] ml-1">Phone Number</label>
-            <div className="flex items-center gap-3 bg-white border-2 border-border-strong rounded-2xl px-5 py-5 focus-within:border-primary transition-all shadow-sm">
-              <Phone size={22} className="text-text-muted" />
-              <input 
-                type="tel" 
+        <h1 className="relative text-3xl font-black text-white tracking-tight">
+          {APP_MODE === 'delivery' ? 'Zypto Rider' : `${shopSettings?.shopName || 'Zypto'} Rider`}
+        </h1>
+        <p className="relative text-[11px] font-extrabold tracking-[0.28em] text-[#FDD017] uppercase mt-1">
+          DELIVERY PARTNER APP
+        </p>
+      </div>
+
+      {/* Rounded White Sheet */}
+      <motion.div
+        initial={{ y: 28, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        transition={{ duration: 0.35, ease: 'easeOut' }}
+        className="flex-1 bg-white rounded-t-[2rem] shadow-[0_-12px_40px_rgba(0,0,0,0.25)] px-5 sm:px-7 pt-7 flex flex-col"
+        style={{ paddingBottom: 'calc(1.5rem + env(safe-area-inset-bottom, 0px))' }}
+      >
+        <div className="text-center mb-6">
+          <h2 className="text-2xl font-black text-[#131313] tracking-tight">Start your shift</h2>
+          <p className="text-sm font-medium text-neutral-500 mt-1">Sign in to receive orders</p>
+        </div>
+
+        <form onSubmit={handleLogin} className="space-y-4">
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-extrabold text-neutral-500 uppercase tracking-wider ml-1">
+              Phone Number
+            </label>
+            <div className="flex items-center gap-3 bg-neutral-50 border border-neutral-200 rounded-2xl px-4 py-3.5 focus-within:bg-white focus-within:border-[#131313] transition-all">
+              <Phone size={18} className="text-neutral-400 shrink-0" />
+              <input
+                type="tel"
                 required
-                placeholder="REGISTRATION PHONE"
+                placeholder="Registered phone number"
                 value={phone}
                 onChange={e => setPhone(e.target.value)}
-                className="bg-transparent flex-1 text-base font-black outline-none text-neutral-900 placeholder:text-neutral-400"
+                className="bg-transparent flex-1 text-sm font-bold outline-none text-[#131313] placeholder:text-neutral-400"
               />
             </div>
           </div>
 
-          <div className="space-y-2">
-            <label className="text-[12px] font-black text-text-muted uppercase tracking-[0.2em] ml-1">Security PIN / Password</label>
-            <div className="flex items-center gap-3 bg-white border-2 border-border-strong rounded-2xl px-5 py-5 focus-within:border-primary transition-all shadow-sm">
-              <Lock size={22} className="text-text-muted" />
-              <input 
-                type="password" 
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-extrabold text-neutral-500 uppercase tracking-wider ml-1">
+              Security PIN / Password
+            </label>
+            <div className="flex items-center gap-3 bg-neutral-50 border border-neutral-200 rounded-2xl px-4 py-3.5 focus-within:bg-white focus-within:border-[#131313] transition-all">
+              <Lock size={18} className="text-neutral-400 shrink-0" />
+              <input
+                type="password"
                 required
-                placeholder="••••••••"
+                placeholder="Enter password"
                 value={password}
                 onChange={e => setPassword(e.target.value)}
-                className="bg-transparent flex-1 text-base font-black outline-none text-neutral-900 placeholder:text-neutral-400"
+                className="bg-transparent flex-1 text-sm font-bold outline-none text-[#131313] placeholder:text-neutral-400"
               />
             </div>
           </div>
 
-          <button 
+          <button
             type="submit"
             disabled={loading}
-            className="w-full bg-primary text-white py-5 rounded-[1.5rem] font-black text-lg shadow-2xl shadow-primary/30 active:scale-[0.98] transition-all flex items-center justify-center gap-3 disabled:opacity-50"
+            className="w-full bg-[#131313] text-[#FDD017] py-4 rounded-2xl font-black text-base shadow-md active:scale-[0.98] transition-all flex items-center justify-center gap-2 disabled:opacity-70 cursor-pointer mt-2"
           >
-            {loading ? 'Logging in...' : 'Login Now'}
-            {!loading && <ChevronRight size={24} />}
+            {loading && <Loader2 className="w-4 h-4 animate-spin" />}
+            <span>{loading ? 'Signing in...' : 'Start Shift'}</span>
+            {!loading && <ChevronRight size={20} />}
           </button>
         </form>
 
-        <div className="flex items-center gap-4 my-5">
-          <div className="h-[1px] bg-border-subtle flex-1" />
-          <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">Or</span>
-          <div className="h-[1px] bg-border-subtle flex-1" />
+        <div className="flex items-center gap-3 my-4">
+          <div className="h-[1px] bg-neutral-200 flex-1" />
+          <span className="text-[10px] font-extrabold text-neutral-400 uppercase tracking-widest">Or</span>
+          <div className="h-[1px] bg-neutral-200 flex-1" />
         </div>
 
         <button
           type="button"
           onClick={handleGoogleRiderLogin}
           disabled={loading}
-          className="w-full bg-white border-2 border-border-strong text-neutral-900 py-4 rounded-[1.5rem] font-bold text-sm active:scale-[0.98] transition-all flex items-center justify-center gap-2.5 disabled:opacity-50"
+          className="w-full bg-white hover:bg-neutral-50 border-2 border-neutral-200 text-[#131313] py-3.5 rounded-2xl font-bold text-sm active:scale-[0.98] transition-all shadow-sm flex items-center justify-center gap-2.5 disabled:opacity-70 cursor-pointer"
         >
-          <Chrome size={20} className="text-primary" />
-          <span>Continue with Google</span>
+          {loading ? (
+            <Loader2 className="w-5 h-5 animate-spin text-[#0C831F]" />
+          ) : (
+            <GoogleLogo className="w-5 h-5" />
+          )}
+          <span>{loading ? 'Signing in...' : 'Continue with Google'}</span>
         </button>
 
-        <p className="text-center text-[10px] text-text-muted mt-12 font-bold uppercase tracking-widest leading-relaxed">
-          By logging in, you agree to our<br />
-          <span className="text-primary">Terms of Service</span> and <span className="text-primary">Privacy Policy</span>
-        </p>
-      </div>
+        <div className="mt-auto pt-6 space-y-3">
+          <p className="text-[11px] text-neutral-400 text-center font-medium leading-relaxed">
+            By continuing, you agree to our{' '}
+            <span className="font-bold text-neutral-600 underline">Terms of Service</span>
+            {' & '}
+            <span className="font-bold text-neutral-600 underline">Privacy Policy</span>
+          </p>
+          <div className="flex justify-center gap-6 pt-1">
+            <div className="flex items-center gap-1.5 opacity-50">
+              <ShieldCheck size={13} className="text-[#131313]" />
+              <span className="text-[9px] font-extrabold uppercase tracking-widest text-[#131313]">Secure</span>
+            </div>
+            <div className="flex items-center gap-1.5 opacity-50">
+              <Zap size={13} className="text-[#131313]" />
+              <span className="text-[9px] font-extrabold uppercase tracking-widest text-[#131313]">Instant</span>
+            </div>
+          </div>
+        </div>
+      </motion.div>
     </div>
   );
 };

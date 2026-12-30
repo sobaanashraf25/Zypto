@@ -1,1 +1,254 @@
-if(!self.define){let s,e={};const i=(i,n)=>(i=new URL(i+".js",n).href,e[i]||new Promise(e=>{if("document"in self){const s=document.createElement("script");s.src=i,s.onload=e,document.head.appendChild(s)}else s=i,importScripts(i),e()}).then(()=>{let s=e[i];if(!s)throw new Error(`Module ${i} didn’t register its module`);return s}));self.define=(n,l)=>{const r=s||("document"in self?document.currentScript.src:"")||location.href;if(e[r])return;let o={};const a=s=>i(s,r),u={module:{uri:r},exports:o,require:a};e[r]=Promise.all(n.map(s=>u[s]||a(s))).then(s=>(l(...s),o))}}define(["./workbox-1d305bb8"],function(s){"use strict";self.skipWaiting(),s.clientsClaim(),s.precacheAndRoute([{url:"zypto-logo.png",revision:"f79fb0f950fa1c70b3eea1cf9725d140"},{url:"zypto-logo-dark.png",revision:"b50aea4868f93edd1e37635df8423772"},{url:"pwa-maskable-512x512.png",revision:"5c6938e1b112f495781d84894fe6bbef"},{url:"pwa-512x512.png",revision:"b50aea4868f93edd1e37635df8423772"},{url:"pwa-192x192.png",revision:"f1fec59682e4620740361c188c596367"},{url:"index.html",revision:"cb8af3ddda746fdb57da5ab990c701b5"},{url:"favicon.ico",revision:"13ee9613d69b753a3a678b65c30188a3"},{url:"favicon-32x32.png",revision:"a66b6520f8298509c47caea3076806ba"},{url:"apple-touch-icon.png",revision:"f51137cfba62b0d1c8a561f5a2d823cf"},{url:"assets/workbox-window.prod.es5-BIl4cyR9.js",revision:null},{url:"assets/web-ffakEKXb.js",revision:null},{url:"assets/web-SDAoSpGc.js",revision:null},{url:"assets/web-DRJhUIr-.js",revision:null},{url:"assets/web-CRAEWoIW.js",revision:null},{url:"assets/upload-DSpPnXAa.js",revision:null},{url:"assets/trash-2-ZvdZkIUW.js",revision:null},{url:"assets/shield-BWMoXSw7.js",revision:null},{url:"assets/send-DA02kw-i.js",revision:null},{url:"assets/index.esm-Cg7EFzkg.js",revision:null},{url:"assets/index-GVCrAjhT.css",revision:null},{url:"assets/index-DgDi9TMF.js",revision:null},{url:"assets/imgbbService-CQrpe0Y6.js",revision:null},{url:"assets/bell-ring-BG3YMsKL.js",revision:null},{url:"assets/Terms-DCy0ddwH.js",revision:null},{url:"assets/Support-CyZ_Qx-W.js",revision:null},{url:"assets/ShopDashboard-Bf1mqw7X.js",revision:null},{url:"assets/Settings-D9FgFe6n.js",revision:null},{url:"assets/Reviews-B7okBTNF.js",revision:null},{url:"assets/Notifications-Ccjwpn18.js",revision:null},{url:"assets/Maintenance-D2nqA67i.js",revision:null},{url:"assets/InvoicePage-3sZ_7VYg.js",revision:null},{url:"assets/Favorites-CvOMQdcP.js",revision:null},{url:"assets/DownloadAPK-Dm2Bru3I.js",revision:null},{url:"assets/Developer-BZbzsa6K.js",revision:null},{url:"assets/DeliveryPolicy-DwINwTu6.js",revision:null},{url:"assets/DeliveryPartner-C16O7bLJ.js",revision:null},{url:"assets/DeliveryLogin-BPXMnso-.js",revision:null},{url:"assets/Contact-DlXpxO4w.js",revision:null},{url:"assets/Admin-H916v03N.js",revision:null},{url:"assets/About-BzxnkTQd.js",revision:null},{url:"assets/aistudio/1798647403559_f3914514.png",revision:null},{url:"apple-touch-icon.png",revision:"f51137cfba62b0d1c8a561f5a2d823cf"},{url:"favicon-32x32.png",revision:"a66b6520f8298509c47caea3076806ba"},{url:"favicon.ico",revision:"13ee9613d69b753a3a678b65c30188a3"},{url:"pwa-192x192.png",revision:"f1fec59682e4620740361c188c596367"},{url:"pwa-512x512.png",revision:"b50aea4868f93edd1e37635df8423772"},{url:"pwa-maskable-512x512.png",revision:"5c6938e1b112f495781d84894fe6bbef"},{url:"zypto-logo-dark.png",revision:"b50aea4868f93edd1e37635df8423772"},{url:"zypto-logo.png",revision:"f79fb0f950fa1c70b3eea1cf9725d140"},{url:"manifest.webmanifest",revision:"2b61cbef6aaab99f259747f6859e49af"}],{}),s.cleanupOutdatedCaches(),s.registerRoute(new s.NavigationRoute(s.createHandlerBoundToURL("index.html"),{denylist:[/^\/api\//,/^\/sitemap\.xml$/,/^\/robots\.txt$/]})),s.registerRoute(/^https:\/\/fonts\.googleapis\.com\/.*/i,new s.CacheFirst({cacheName:"google-fonts-cache",plugins:[new s.ExpirationPlugin({maxEntries:10,maxAgeSeconds:31536e3}),new s.CacheableResponsePlugin({statuses:[0,200]})]}),"GET"),s.registerRoute(/^https:\/\/fonts\.gstatic\.com\/.*/i,new s.CacheFirst({cacheName:"gstatic-fonts-cache",plugins:[new s.ExpirationPlugin({maxEntries:10,maxAgeSeconds:31536e3}),new s.CacheableResponsePlugin({statuses:[0,200]})]}),"GET")});
+/**
+ * Copyright 2018 Google Inc. All Rights Reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+// If the loader is already loaded, just stop.
+if (!self.define) {
+  let registry = {};
+
+  // Used for `eval` and `importScripts` where we can't get script URL by other means.
+  // In both cases, it's safe to use a global var because those functions are synchronous.
+  let nextDefineUri;
+
+  const singleRequire = (uri, parentUri) => {
+    uri = new URL(uri + ".js", parentUri).href;
+    return registry[uri] || (
+      
+        new Promise(resolve => {
+          if ("document" in self) {
+            const script = document.createElement("script");
+            script.src = uri;
+            script.onload = resolve;
+            document.head.appendChild(script);
+          } else {
+            nextDefineUri = uri;
+            importScripts(uri);
+            resolve();
+          }
+        })
+      
+      .then(() => {
+        let promise = registry[uri];
+        if (!promise) {
+          throw new Error(`Module ${uri} didn’t register its module`);
+        }
+        return promise;
+      })
+    );
+  };
+
+  self.define = (depsNames, factory) => {
+    const uri = nextDefineUri || ("document" in self ? document.currentScript.src : "") || location.href;
+    if (registry[uri]) {
+      // Module is already loading or loaded.
+      return;
+    }
+    let exports = {};
+    const require = depUri => singleRequire(depUri, uri);
+    const specialDeps = {
+      module: { uri },
+      exports,
+      require
+    };
+    registry[uri] = Promise.all(depsNames.map(
+      depName => specialDeps[depName] || require(depName)
+    )).then(deps => {
+      factory(...deps);
+      return exports;
+    });
+  };
+}
+define(['./workbox-ca84f546'], (function (workbox) { 'use strict';
+
+  self.skipWaiting();
+  workbox.clientsClaim();
+
+  /**
+   * The precacheAndRoute() method efficiently caches and responds to
+   * requests for URLs in the manifest.
+   * See https://goo.gl/S9QRab
+   */
+  workbox.precacheAndRoute([{
+    "url": "zypto-logo.png",
+    "revision": "7aeca9606f55db71a426fc0508b79ba9"
+  }, {
+    "url": "zypto-logo-dark.png",
+    "revision": "7aeca9606f55db71a426fc0508b79ba9"
+  }, {
+    "url": "pwa-maskable-512x512.png",
+    "revision": "1e2e1fe9f49774ff05b740dce51af981"
+  }, {
+    "url": "pwa-512x512.png",
+    "revision": "7aeca9606f55db71a426fc0508b79ba9"
+  }, {
+    "url": "pwa-192x192.png",
+    "revision": "280e654c9eb94eeb430604f19b8125b1"
+  }, {
+    "url": "index.html",
+    "revision": "43260d8097f6b950510dbe6f7305b2a2"
+  }, {
+    "url": "favicon.ico",
+    "revision": "03b4cee9f65b78e6fefe6aca9b7a52c9"
+  }, {
+    "url": "favicon-32x32.png",
+    "revision": "f85fc22bf6d921ccd17175fe93e5c177"
+  }, {
+    "url": "apple-touch-icon.png",
+    "revision": "11f9969c292676f9bc34d618f75c82c1"
+  }, {
+    "url": "assets/web-b0Cespvh.js",
+    "revision": null
+  }, {
+    "url": "assets/web-DwbsImH5.js",
+    "revision": null
+  }, {
+    "url": "assets/web-Dim2Iz9T.js",
+    "revision": null
+  }, {
+    "url": "assets/web-CCen5RFJ.js",
+    "revision": null
+  }, {
+    "url": "assets/upload-Ck5GrnNc.js",
+    "revision": null
+  }, {
+    "url": "assets/trash-2-m6YY_8gD.js",
+    "revision": null
+  }, {
+    "url": "assets/shield-Dc4ln7SS.js",
+    "revision": null
+  }, {
+    "url": "assets/send-CeeRgvj4.js",
+    "revision": null
+  }, {
+    "url": "assets/index.esm-C-qhbuux.js",
+    "revision": null
+  }, {
+    "url": "assets/index-j_jowLv-.css",
+    "revision": null
+  }, {
+    "url": "assets/index-BBnxLH68.js",
+    "revision": null
+  }, {
+    "url": "assets/imgbbService-B1-7BSmD.js",
+    "revision": null
+  }, {
+    "url": "assets/bell-ring-bKMqGdfR.js",
+    "revision": null
+  }, {
+    "url": "assets/Terms-BOZQpAwh.js",
+    "revision": null
+  }, {
+    "url": "assets/Support-D_H-v3sl.js",
+    "revision": null
+  }, {
+    "url": "assets/ShopDashboard-XrR_Tptc.js",
+    "revision": null
+  }, {
+    "url": "assets/Settings-DfGrtPg-.js",
+    "revision": null
+  }, {
+    "url": "assets/Reviews-BX2GBuUM.js",
+    "revision": null
+  }, {
+    "url": "assets/Notifications-Ble8I-j5.js",
+    "revision": null
+  }, {
+    "url": "assets/Maintenance-BGitYiAJ.js",
+    "revision": null
+  }, {
+    "url": "assets/InvoicePage-CC9TPzDW.js",
+    "revision": null
+  }, {
+    "url": "assets/Favorites-BvtdHEOz.js",
+    "revision": null
+  }, {
+    "url": "assets/DownloadAPK-CEHhxyeD.js",
+    "revision": null
+  }, {
+    "url": "assets/Developer-BBxRyMf-.js",
+    "revision": null
+  }, {
+    "url": "assets/DeliveryPolicy-Bier6DGm.js",
+    "revision": null
+  }, {
+    "url": "assets/DeliveryPartner-DpJUghpr.js",
+    "revision": null
+  }, {
+    "url": "assets/DeliveryLogin-BUIe5hV-.js",
+    "revision": null
+  }, {
+    "url": "assets/Contact-BXjibz-B.js",
+    "revision": null
+  }, {
+    "url": "assets/Admin-B6zwmS0G.js",
+    "revision": null
+  }, {
+    "url": "assets/About-DB5ZH1Vv.js",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/1798649942258_a33010d4.png",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/1798647403559_f3914514.png",
+    "revision": null
+  }, {
+    "url": "apple-touch-icon.png",
+    "revision": "11f9969c292676f9bc34d618f75c82c1"
+  }, {
+    "url": "favicon-32x32.png",
+    "revision": "f85fc22bf6d921ccd17175fe93e5c177"
+  }, {
+    "url": "favicon.ico",
+    "revision": "03b4cee9f65b78e6fefe6aca9b7a52c9"
+  }, {
+    "url": "pwa-192x192.png",
+    "revision": "280e654c9eb94eeb430604f19b8125b1"
+  }, {
+    "url": "pwa-512x512.png",
+    "revision": "7aeca9606f55db71a426fc0508b79ba9"
+  }, {
+    "url": "pwa-maskable-512x512.png",
+    "revision": "1e2e1fe9f49774ff05b740dce51af981"
+  }, {
+    "url": "zypto-logo-dark.png",
+    "revision": "7aeca9606f55db71a426fc0508b79ba9"
+  }, {
+    "url": "zypto-logo.png",
+    "revision": "7aeca9606f55db71a426fc0508b79ba9"
+  }, {
+    "url": "manifest.webmanifest",
+    "revision": "279ef714c1f6ef612dd86ebcd01c1aca"
+  }], {});
+  workbox.cleanupOutdatedCaches();
+  workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("index.html"), {
+    denylist: [/^\/api\//, /^\/sitemap\.xml$/, /^\/robots\.txt$/]
+  }));
+  workbox.registerRoute(/^https:\/\/fonts\.googleapis\.com\/.*/i, new workbox.CacheFirst({
+    "cacheName": "google-fonts-cache",
+    plugins: [new workbox.ExpirationPlugin({
+      maxEntries: 10,
+      maxAgeSeconds: 31536000
+    }), new workbox.CacheableResponsePlugin({
+      statuses: [0, 200]
+    })]
+  }), 'GET');
+  workbox.registerRoute(/^https:\/\/fonts\.gstatic\.com\/.*/i, new workbox.CacheFirst({
+    "cacheName": "gstatic-fonts-cache",
+    plugins: [new workbox.ExpirationPlugin({
+      maxEntries: 10,
+      maxAgeSeconds: 31536000
+    }), new workbox.CacheableResponsePlugin({
+      statuses: [0, 200]
+    })]
+  }), 'GET');
+
+}));

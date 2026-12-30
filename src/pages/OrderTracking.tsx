@@ -430,10 +430,25 @@ const OrderTracking: React.FC = () => {
               )}
             </GoogleMap>
           </GoogleMapsProvider>
-        ) : (
+        ) : GOOGLE_MAPS_API_KEY ? (
           <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center text-gray-500">
             <Navigation size={32} className="text-primary mb-2 animate-pulse" />
             <p className="text-xs font-black uppercase tracking-widest">Loading Google Maps...</p>
+          </div>
+        ) : (
+          <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center gap-3 bg-[#FFF8DB]">
+            <div className="w-12 h-12 rounded-2xl bg-[#FFCE00] flex items-center justify-center shadow-sm">
+              <Navigation size={24} className="text-[#131313]" />
+            </div>
+            <p className="text-xs font-black text-[#131313] uppercase tracking-wider">Live Order Status Active</p>
+            <a
+              href={`https://www.google.com/maps/dir/?api=1&origin=${storePos[0]},${storePos[1]}&destination=${customerPos[0]},${customerPos[1]}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="bg-[#131313] text-[#FFCE00] px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider shadow-sm"
+            >
+              View Route on Maps
+            </a>
           </div>
         )}
         

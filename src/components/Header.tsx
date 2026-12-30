@@ -44,7 +44,10 @@ const Header: React.FC = () => {
   };
 
   return (
-    <header className="w-full sticky top-0 z-[100] max-w-md mx-auto bg-bg-glass backdrop-blur-xl border-b border-border-subtle">
+    <header
+      className="w-full sticky top-0 z-[100] max-w-md mx-auto bg-bg-glass backdrop-blur-xl border-b border-border-subtle"
+      style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
+    >
       <div className="px-4 py-3 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <button
@@ -55,7 +58,7 @@ const Header: React.FC = () => {
             <img
               src="/zypto-logo.png"
               alt="Zypto"
-              className="w-9 h-9 rounded-full object-contain shrink-0 shadow-sm"
+              className="w-9 h-9 rounded-xl object-cover shrink-0 shadow-sm"
             />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1">

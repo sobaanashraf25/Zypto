@@ -95,8 +95,9 @@ const AppContent = () => {
   React.useEffect(() => {
     if (Capacitor.isNativePlatform()) {
       try {
-        StatusBar.setStyle({ style: Style.Default }).catch(() => {});
-        StatusBar.setBackgroundColor({ color: '#ffffff' }).catch(() => {});
+        StatusBar.setOverlaysWebView({ overlay: false }).catch(() => {});
+        StatusBar.setStyle({ style: Style.Light }).catch(() => {});
+        StatusBar.setBackgroundColor({ color: '#FFCE00' }).catch(() => {});
       } catch {
         // Ignore on unsupported platforms
       }

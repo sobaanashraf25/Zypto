@@ -29,7 +29,7 @@ export const isUserStorefrontAllowed = (): boolean => {
   return APP_MODE === 'user' || APP_MODE === 'web';
 };
 
-export const SITE_URL = 'https://zyptosherghati.netlify.app';
+export const SITE_URL = 'https://letszypto.vercel.app';
 
 export const getApiBaseUrl = () => {
   // Explicitly set via env var (required for Android APK/Capacitor builds)

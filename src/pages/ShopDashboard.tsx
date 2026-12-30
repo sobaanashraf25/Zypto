@@ -701,9 +701,12 @@ const ShopDashboard: React.FC = () => {
       {/* Main Content */}
       <main className="flex-1 p-6 sm:p-12 pb-32 sm:pb-12 max-w-6xl mx-auto w-full">
         {/* Mobile Header */}
-        <div className="sm:hidden flex items-center justify-between mb-10">
+        <div
+          className="sm:hidden flex items-center justify-between mb-8"
+          style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
+        >
           <div className="flex items-center gap-3">
-            <img src="/zypto-logo.png" alt="Zypto" className="w-10 h-10 rounded-full object-contain shadow-sm" />
+            <img src="/zypto-logo.png" alt="Zypto" className="w-10 h-10 rounded-xl object-cover shadow-sm" />
             <div>
               <h1 className="text-xl font-black text-gray-900 italic tracking-tighter leading-none">ZYPTO SHOP</h1>
               <p className="text-[10px] font-black text-primary uppercase tracking-[0.25em] mt-0.5">{activeSection}</p>

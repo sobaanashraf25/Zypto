@@ -4,7 +4,7 @@ This project builds **3 strictly separated apps** from one repository:
 
 | App | Mode | Package ID | Where it runs |
 | --- | --- | --- | --- |
-| Website + Admin Panel | `VITE_APP_MODE=web` | Web only | `https://zyptosherghati.netlify.app` |
+| Website + Admin Panel | `VITE_APP_MODE=web` | Web only | `https://letszypto.vercel.app` |
 | Customer APK | `VITE_APP_MODE=user` | `com.zypto.app` | Android APK (`zypto-customer-signed.apk`) |
 | Delivery Partner APK | `VITE_APP_MODE=delivery` | `com.zypto.delivery` | Android APK (`zypto-delivery-signed.apk`) |
 
@@ -76,9 +76,9 @@ Tag a commit like `v1.0.0` to publish both APKs automatically to **GitHub Releas
 | `SMTP_PASS` | Your 16-character Gmail App Password |
 | `EMAIL_FROM` | Same Gmail address |
 | `ADMIN_EMAIL` | Admin email for new order alerts |
-| `VITE_APP_HOST_URL` | `https://zyptosherghati.netlify.app` |
-| `VITE_API_BASE_URL` | `https://zyptosherghati.netlify.app` |
+| `VITE_APP_HOST_URL` | `https://letszypto.vercel.app` |
+| `VITE_API_BASE_URL` | `https://letszypto.vercel.app` |
 | `VITE_APP_MODE` | `web` |
 
 Verify live email status anytime by opening:
-`https://zyptosherghati.netlify.app/api/health` → should show `"emailConfigured": true`.
+`https://letszypto.vercel.app/api/health` → should show `"emailConfigured": true`.

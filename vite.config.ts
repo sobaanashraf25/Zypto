@@ -59,8 +59,8 @@ export default defineConfig(({ mode }) => {
             : isShopApp
               ? 'Shop partner app to manage orders and inventory on Zypto.'
               : 'Order groceries and daily essentials from nearby shops in Sherghati.',
-          theme_color: '#131313',
-          background_color: '#131313',
+          theme_color: '#FFCE00',
+          background_color: '#FFCE00',
           start_url: isDeliveryApp ? '/delivery-dashboard' : isShopApp ? '/shop-dashboard' : '/',
           display: 'standalone',
           orientation: 'portrait',

@@ -1,6 +1,6 @@
 import nodemailer from 'nodemailer';
 
-const SITE_URL = (process.env.VITE_APP_HOST_URL || 'https://zyptosherghati.netlify.app').replace(/\/$/, '');
+const SITE_URL = (process.env.VITE_APP_HOST_URL || 'https://letszypto.vercel.app').replace(/\/$/, '');
 const DEFAULT_SUPPORT_EMAIL = process.env.SUPPORT_EMAIL || 'ashrafsobaan@gmail.com';
 
 interface SmtpConfig {

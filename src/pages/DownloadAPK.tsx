@@ -8,7 +8,10 @@ const DownloadAPK: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-bg-main pb-28 max-w-md mx-auto">
-      <div className="bg-bg-glass backdrop-blur-xl border-b border-border-subtle px-4 py-4 flex items-center gap-3 sticky top-0 z-40">
+      <div
+        className="bg-bg-glass backdrop-blur-xl border-b border-border-subtle px-4 py-4 flex items-center gap-3 sticky top-0 z-40"
+        style={{ paddingTop: 'calc(1rem + env(safe-area-inset-top, 0px))' }}
+      >
         <button
           onClick={() => navigate(-1)}
           className="p-2.5 bg-bg-card border border-border-subtle text-text-primary rounded-xl shadow-soft active:scale-95 transition-transform"
@@ -39,7 +42,7 @@ const DownloadAPK: React.FC = () => {
           <h3 className="text-xs font-black uppercase tracking-widest text-text-muted">App Versions</h3>
 
           <div className="flex items-start gap-3 p-3.5 bg-bg-sub/60 border border-border-subtle rounded-2xl">
-            <img src="/zypto-logo.png" alt="Zypto" className="w-9 h-9 rounded-full object-contain shrink-0" />
+            <img src="/zypto-logo.png" alt="Zypto" className="w-9 h-9 rounded-xl object-cover shrink-0" />
             <div>
               <p className="text-sm font-bold text-text-primary">Zypto (Customer App)</p>
               <p className="text-xs text-text-secondary mt-0.5 leading-snug">
@@ -49,7 +52,7 @@ const DownloadAPK: React.FC = () => {
           </div>
 
           <div className="flex items-start gap-3 p-3.5 bg-bg-sub/60 border border-border-subtle rounded-2xl">
-            <img src="/zypto-logo.png" alt="Zypto Shop" className="w-9 h-9 rounded-full object-contain shrink-0" />
+            <img src="/zypto-logo.png" alt="Zypto Shop" className="w-9 h-9 rounded-xl object-cover shrink-0" />
             <div>
               <p className="text-sm font-bold text-text-primary">Zypto Shop (Shop Partner App)</p>
               <p className="text-xs text-text-secondary mt-0.5 leading-snug">
@@ -59,7 +62,7 @@ const DownloadAPK: React.FC = () => {
           </div>
 
           <div className="flex items-start gap-3 p-3.5 bg-bg-sub/60 border border-border-subtle rounded-2xl">
-            <img src="/zypto-logo.png" alt="Zypto Rider" className="w-9 h-9 rounded-full object-contain shrink-0" />
+            <img src="/zypto-logo.png" alt="Zypto Rider" className="w-9 h-9 rounded-xl object-cover shrink-0" />
             <div>
               <p className="text-sm font-bold text-text-primary">Zypto Rider (Delivery Partner App)</p>
               <p className="text-xs text-text-secondary mt-0.5 leading-snug">
@@ -93,7 +96,7 @@ const DownloadAPK: React.FC = () => {
           <div className="space-y-2.5 text-xs text-text-secondary">
             <div className="flex items-start gap-3">
               <span className="w-5 h-5 rounded-md bg-bg-sub border border-border-subtle text-text-primary font-bold flex items-center justify-center shrink-0">1</span>
-              <p className="pt-0.5">Open <strong className="text-text-primary">zyptosherghati.netlify.app</strong> in Chrome or Safari.</p>
+              <p className="pt-0.5">Open <strong className="text-text-primary">letszypto.vercel.app</strong> in Chrome or Safari.</p>
             </div>
             <div className="flex items-start gap-3">
               <span className="w-5 h-5 rounded-md bg-bg-sub border border-border-subtle text-text-primary font-bold flex items-center justify-center shrink-0">2</span>

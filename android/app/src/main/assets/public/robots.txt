@@ -10,4 +10,4 @@ Disallow: /cart
 Disallow: /profile
 Disallow: /orders/
 
-Sitemap: https://zyptosherghati.netlify.app/sitemap.xml
+Sitemap: https://letszypto.vercel.app/sitemap.xml
