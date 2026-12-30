@@ -21,6 +21,7 @@ import {
   APP_MODE,
   isAdminPanelAllowed,
   isDeliveryPortalAllowed,
+  isShopPortalAllowed,
   isUserStorefrontAllowed,
 } from './config';
 
@@ -62,7 +63,7 @@ const ProtectedRoute = ({ children, role }: { children: React.ReactNode; role?: 
     if (!isAdminPanelAllowed() || !isAdmin) return <Navigate to="/" replace />;
   }
   if (role && role !== 'admin' && profile?.role !== role && !isAdmin) {
-    return <Navigate to="/" replace />;
+    return <Navigate to={APP_MODE === 'shop' ? '/login' : '/'} replace />;
   }
 
   return <>{children}</>;
@@ -72,8 +73,10 @@ const AppContent = () => {
   const { loading, shopSettings, profile } = useAppContext();
   const adminAllowed = isAdminPanelAllowed();
   const deliveryAllowed = isDeliveryPortalAllowed();
+  const shopAllowed = isShopPortalAllowed();
   const userAllowed = isUserStorefrontAllowed();
   const isDeliveryOnly = APP_MODE === 'delivery';
+  const isShopOnly = APP_MODE === 'shop';
 
   React.useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
@@ -198,6 +201,21 @@ const AppContent = () => {
                 <Route path="/terms" element={<Terms />} />
                 <Route path="*" element={<Navigate to="/delivery-dashboard" replace />} />
               </>
+            ) : isShopOnly ? (
+              <>
+                <Route path="/login" element={<Login />} />
+                <Route
+                  path="/shop-dashboard"
+                  element={
+                    <ProtectedRoute role="shop">
+                      <ShopDashboard />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route path="/invoice/:orderId" element={<InvoicePage />} />
+                <Route path="/terms" element={<Terms />} />
+                <Route path="*" element={<Navigate to="/shop-dashboard" replace />} />
+              </>
             ) : (
               <>
                 <Route path="/login" element={<Login />} />
@@ -291,15 +309,17 @@ const AppContent = () => {
                   </>
                 )}
 
-                {/* Shop partner dashboard (web only alongside admin or authorized shop manager) */}
-                <Route
-                  path="/shop-dashboard"
-                  element={
-                    <ProtectedRoute role="shop">
-                      <ShopDashboard />
-                    </ProtectedRoute>
-                  }
-                />
+                {/* Shop partner dashboard (only in Shop app or Web mode) */}
+                {shopAllowed && (
+                  <Route
+                    path="/shop-dashboard"
+                    element={
+                      <ProtectedRoute role="shop">
+                        <ShopDashboard />
+                      </ProtectedRoute>
+                    }
+                  />
+                )}
 
                 {/* Admin panel is strictly WEB-ONLY — blocked inside APKs and user/delivery builds */}
                 {adminAllowed ? (

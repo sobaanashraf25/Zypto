@@ -4,9 +4,11 @@ import { collection, query, where, getDocs, updateDoc, doc, setDoc, getDoc, limi
 import { signInAnonymously } from 'firebase/auth';
 import { db, auth } from '../firebase';
 import { toast } from 'sonner';
-import { Truck, Phone, Lock, ArrowLeft, ChevronRight } from 'lucide-react';
+import { Truck, Phone, Lock, ArrowLeft, ChevronRight, Chrome } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useAppContext } from '../context/AppContext';
+import { APP_MODE } from '../config';
+import { performGoogleSignIn } from '../lib/googleAuth';
 
 const DeliveryLogin: React.FC = () => {
   const { shopSettings } = useAppContext();
@@ -120,7 +122,7 @@ const DeliveryLogin: React.FC = () => {
         return;
       }
 
-      if (!partnerData.active) {
+      if (partnerData.disabled === true || partnerData.isBanned === true) {
         toast.error('Your account is deactivated. Contact admin.');
         setLoading(false);
         return;
@@ -179,7 +181,7 @@ const DeliveryLogin: React.FC = () => {
       }
       
       toast.success('Login successful!');
-      navigate('/delivery-dashboard');
+      navigate('/delivery-dashboard', { replace: true });
     } catch (error: any) {
       console.error('Login error:', error);
       toast.error('Login failed: ' + (error.message || 'Unknown error'));
@@ -188,12 +190,85 @@ const DeliveryLogin: React.FC = () => {
     }
   };
 
+  const handleGoogleRiderLogin = async () => {
+    setLoading(true);
+    try {
+      const authRes = await performGoogleSignIn();
+      if (authRes.cancelled || !authRes.user) return;
+      const gUser = authRes.user;
+      const gEmail = String(gUser.email || '').trim().toLowerCase();
+
+      if (!gEmail) {
+        await auth.signOut().catch(() => {});
+        toast.error('Could not read your Google email address.');
+        return;
+      }
+
+      const allPartnersSnap = await getDocs(collection(db, 'deliveryPartners'));
+      const matchedDoc = allPartnersSnap.docs.find(
+        (d) => String(d.data().email || '').trim().toLowerCase() === gEmail
+      );
+
+      if (!matchedDoc) {
+        await auth.signOut().catch(() => {});
+        toast.error('No rider account is linked to this Google email. Ask Admin to add your email.');
+        return;
+      }
+
+      const partnerData = matchedDoc.data();
+      if (partnerData.disabled === true || partnerData.isBanned === true) {
+        await auth.signOut().catch(() => {});
+        toast.error('Your account is deactivated. Contact admin.');
+        return;
+      }
+
+      const sessionId = Math.random().toString(36).substring(2) + Date.now().toString(36);
+      await setDoc(
+        doc(db, 'users', gUser.uid),
+        {
+          uid: gUser.uid,
+          name: partnerData.name || gUser.displayName || '',
+          phone: partnerData.phone || '',
+          email: gEmail,
+          role: 'delivery',
+          updatedAt: new Date().toISOString(),
+        },
+        { merge: true }
+      );
+
+      await updateDoc(doc(db, 'deliveryPartners', matchedDoc.id), {
+        authUid: gUser.uid,
+        lastLogin: new Date().toISOString(),
+        sessionId,
+      });
+
+      localStorage.setItem(
+        'delivery_partner',
+        JSON.stringify({
+          id: matchedDoc.id,
+          ...partnerData,
+          authUid: gUser.uid,
+          sessionId,
+        })
+      );
+
+      toast.success('Login successful!');
+      navigate('/delivery-dashboard', { replace: true });
+    } catch (error: any) {
+      toast.error(error?.message || 'Google login failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-bg-main max-w-md mx-auto flex flex-col">
-      <div className="p-6">
-        <button onClick={() => navigate('/')} className="p-2 bg-bg-sub rounded-full active:scale-90 transition-all border border-border-subtle">
-          <ArrowLeft size={24} className="text-text-primary" />
-        </button>
+      <div className="p-6 min-h-[72px]">
+        {APP_MODE !== 'delivery' && (
+          <button onClick={() => navigate('/')} className="p-2 bg-bg-sub rounded-full active:scale-90 transition-all border border-border-subtle">
+            <ArrowLeft size={24} className="text-text-primary" />
+          </button>
+        )}
       </div>
 
       <div className="flex-1 px-8 flex flex-col justify-center">
@@ -202,10 +277,14 @@ const DeliveryLogin: React.FC = () => {
           animate={{ opacity: 1, y: 0 }}
           className="mb-12 text-center"
         >
-          <div className="w-20 h-20 bg-primary/10 rounded-[2rem] flex items-center justify-center text-primary mx-auto mb-6">
-            <Truck size={40} />
-          </div>
-          <h1 className="text-3xl font-black text-text-primary tracking-tight">{shopSettings?.shopName || 'Zypto'} Partner</h1>
+          <img
+            src="/zypto-logo.png"
+            alt="Zypto Rider"
+            className="w-24 h-24 rounded-full object-contain mx-auto mb-6 shadow-xl"
+          />
+          <h1 className="text-3xl font-black text-text-primary tracking-tight">
+            {APP_MODE === 'delivery' ? 'Zypto Rider' : `${shopSettings?.shopName || 'Zypto'} Partner`}
+          </h1>
           <p className="text-sm text-text-secondary mt-2 font-medium">Login to start your shift</p>
         </motion.div>
 
@@ -249,6 +328,22 @@ const DeliveryLogin: React.FC = () => {
             {!loading && <ChevronRight size={24} />}
           </button>
         </form>
+
+        <div className="flex items-center gap-4 my-5">
+          <div className="h-[1px] bg-border-subtle flex-1" />
+          <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">Or</span>
+          <div className="h-[1px] bg-border-subtle flex-1" />
+        </div>
+
+        <button
+          type="button"
+          onClick={handleGoogleRiderLogin}
+          disabled={loading}
+          className="w-full bg-white border-2 border-border-strong text-neutral-900 py-4 rounded-[1.5rem] font-bold text-sm active:scale-[0.98] transition-all flex items-center justify-center gap-2.5 disabled:opacity-50"
+        >
+          <Chrome size={20} className="text-primary" />
+          <span>Continue with Google</span>
+        </button>
 
         <p className="text-center text-[10px] text-text-muted mt-12 font-bold uppercase tracking-widest leading-relaxed">
           By logging in, you agree to our<br />

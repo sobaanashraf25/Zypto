@@ -52,9 +52,11 @@ const Header: React.FC = () => {
             onClick={() => setIsLocationModalOpen(true)}
             className="flex items-center gap-2 min-w-0 flex-1 text-left active:scale-[0.98] transition-transform"
           >
-            <div className="w-8 h-8 rounded-xl bg-bg-sub border border-border-subtle text-accent flex items-center justify-center shrink-0">
-              <MapPin size={16} strokeWidth={2.5} />
-            </div>
+            <img
+              src="/zypto-logo.png"
+              alt="Zypto"
+              className="w-9 h-9 rounded-full object-contain shrink-0 shadow-sm"
+            />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1">
                 <span className="text-[11px] font-black text-text-primary leading-none">

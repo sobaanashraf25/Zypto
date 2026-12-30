@@ -7,17 +7,16 @@ const PageLoader: React.FC = () => {
     <div className="min-h-screen bg-bg-main flex flex-col items-center justify-center p-8">
       <motion.div
         animate={{ 
-          scale: [1, 1.2, 1],
-          rotate: [0, 10, -10, 0]
+          scale: [1, 1.08, 1],
         }}
         transition={{ 
-          duration: 2, 
+          duration: 1.8, 
           repeat: Infinity, 
           ease: "easeInOut" 
         }}
-        className="mb-8 p-6 bg-primary/10 rounded-full border border-primary/20"
+        className="mb-6 w-28 h-28 rounded-full shadow-lg overflow-hidden"
       >
-        <ShoppingBag className="text-primary" size={40} />
+        <img src="/zypto-logo.png" alt="Zypto" className="w-full h-full object-contain" />
       </motion.div>
       
       <div className="flex flex-col items-center gap-2">

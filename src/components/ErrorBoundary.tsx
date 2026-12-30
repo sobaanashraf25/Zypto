@@ -1,6 +1,7 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { AlertTriangle, RefreshCcw, Home } from 'lucide-react';
 import { motion } from 'motion/react';
+import { APP_MODE } from '../config';
 
 interface Props {
   children?: ReactNode;
@@ -27,6 +28,12 @@ class ErrorBoundary extends Component<Props, State> {
   public render() {
     if (this.state.hasError) {
       const isDynamicImportError = this.state.error?.message.includes('dynamically imported module');
+      const homePath =
+        APP_MODE === 'delivery'
+          ? '/delivery-dashboard'
+          : APP_MODE === 'shop'
+            ? '/shop-dashboard'
+            : '/';
       
       return (
         <div className="min-h-screen bg-white flex flex-col items-center justify-center p-8 text-center">
@@ -70,9 +77,9 @@ class ErrorBoundary extends Component<Props, State> {
                       const registrations = await navigator.serviceWorker.getRegistrations();
                       await Promise.all(registrations.map(r => r.unregister()));
                     }
-                    window.location.href = '/';
+                    window.location.href = homePath;
                   } catch (e) {
-                    window.location.href = '/';
+                    window.location.href = homePath;
                   }
                 }}
                 className="w-full bg-gray-900 text-white py-4 rounded-2xl font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 active:scale-95 transition-all"
@@ -81,7 +88,7 @@ class ErrorBoundary extends Component<Props, State> {
               </button>
 
               <button
-                onClick={() => window.location.href = '/'}
+                onClick={() => (window.location.href = homePath)}
                 className="w-full bg-gray-50 text-gray-400 py-4 rounded-2xl font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 active:scale-95 transition-all"
               >
                 <Home size={16} /> Go to Home

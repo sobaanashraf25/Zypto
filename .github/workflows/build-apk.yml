@@ -60,35 +60,89 @@ jobs:
       - name: Install dependencies
         run: npm ci --legacy-peer-deps || npm install --legacy-peer-deps
 
-      - name: Decode signing keystore & google-services.json from GitHub Secrets
+      - name: Prepare signing keystore & google-services.json
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "${{ github.workspace }}/release.keystore"
-            echo "Keystore decoded."
+          KEYSTORE_FILE_PATH="${{ github.workspace }}/release.keystore"
+
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE_FILE_PATH"
+            echo "SIGN_KEYSTORE_PATH=$KEYSTORE_FILE_PATH" >> "$GITHUB_ENV"
+            echo "SIGN_KEYSTORE_PASS=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "SIGN_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "SIGN_KEY_PASS=$KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "Using release keystore from GitHub Secrets."
           else
-            echo "::warning::KEYSTORE_BASE64 secret not set — APK will be unsigned."
+            GEN_PASS="$(openssl rand -hex 16)"
+            echo "::add-mask::$GEN_PASS"
+            rm -f "$KEYSTORE_FILE_PATH"
+            keytool -genkeypair -noprompt \
+              -keystore "$KEYSTORE_FILE_PATH" \
+              -storetype PKCS12 \
+              -alias zypto \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass "$GEN_PASS" \
+              -keypass "$GEN_PASS" \
+              -dname "CN=Zypto,O=Zypto,L=Sherghati,S=Bihar,C=IN"
+            echo "SIGN_KEYSTORE_PATH=$KEYSTORE_FILE_PATH" >> "$GITHUB_ENV"
+            echo "SIGN_KEYSTORE_PASS=$GEN_PASS" >> "$GITHUB_ENV"
+            echo "SIGN_KEY_ALIAS=zypto" >> "$GITHUB_ENV"
+            echo "SIGN_KEY_PASS=$GEN_PASS" >> "$GITHUB_ENV"
+            echo "::warning::KEYSTORE_BASE64 secrets not set — generated a valid temporary RSA-2048 keystore so all 3 APKs install cleanly. Add KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD in GitHub Secrets for permanent update signatures."
           fi
 
           if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
             printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '[:space:]' | base64 --decode > android/app/google-services.json
-            echo "google-services.json decoded."
+            echo "DECODED_GOOGLE_SERVICES=true" >> "$GITHUB_ENV"
+            echo "google-services.json decoded from GitHub Secret."
+          elif [ -f android/app/google-services.json ]; then
+            echo "DECODED_GOOGLE_SERVICES=false" >> "$GITHUB_ENV"
+            echo "Using committed android/app/google-services.json (contains com.zypto.app, com.zypto.delivery, com.zypto.shop)."
           else
-            echo "::warning::GOOGLE_SERVICES_JSON_BASE64 secret not set — native Google Sign-In requires google-services.json."
+            echo "DECODED_GOOGLE_SERVICES=false" >> "$GITHUB_ENV"
+            echo "::warning::google-services.json not found — native Google Sign-In requires google-services.json."
           fi
 
       - name: Print signing keystore SHA-1 / SHA-256 (for Firebase Console)
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
-          if [ -f "${{ github.workspace }}/release.keystore" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ]; then
-            keytool -list -v \
-              -keystore "${{ github.workspace }}/release.keystore" \
-              -storepass "$KEYSTORE_PASSWORD" \
-              -alias "$KEY_ALIAS" | grep -E "SHA1:|SHA256:" || true
+          if [ -f "$SIGN_KEYSTORE_PATH" ]; then
+            FINGERPRINTS="$(keytool -list -v \
+              -keystore "$SIGN_KEYSTORE_PATH" \
+              -storepass "$SIGN_KEYSTORE_PASS" \
+              -alias "$SIGN_KEY_ALIAS" | grep -E 'SHA1:|SHA256:' || true)"
+            echo "$FINGERPRINTS"
+            {
+              echo "### Signed Android APKs"
+              echo "- **Customer APK**: \`com.zypto.app\` (\`zypto-customer.apk\`)"
+              echo "- **Delivery Partner APK**: \`com.zypto.delivery\` (\`zypto-delivery.apk\`)"
+              echo "- **Shop Partner APK**: \`com.zypto.shop\` (\`zypto-shop.apk\`)"
+              echo ""
+              echo "#### Signing Fingerprints (add in Firebase Console for Google Sign-In)"
+              echo '```text'
+              echo "$FINGERPRINTS"
+              echo '```'
+              if [ -f android/app/google-services.json ]; then
+                echo "- **google-services.json**: Included"
+              else
+                echo "- **google-services.json**: Missing (add \`GOOGLE_SERVICES_JSON_BASE64\` secret for native Google Sign-In)"
+              fi
+            } >> "$GITHUB_STEP_SUMMARY"
+
+            CURRENT_SHA1_CLEAN="$(printf '%s' "$FINGERPRINTS" | grep 'SHA1:' | sed 's/.*SHA1:[[:space:]]*//' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+            if [ -n "$CURRENT_SHA1_CLEAN" ] && [ -f android/app/google-services.json ]; then
+              if ! grep -qi "$CURRENT_SHA1_CLEAN" android/app/google-services.json; then
+                echo "::warning::Signing keystore SHA-1 does not match certificate_hash in android/app/google-services.json. Add the matching KEYSTORE_BASE64 secrets in GitHub so native Google Sign-In succeeds."
+                echo "" >> "$GITHUB_STEP_SUMMARY"
+                echo "> **Action needed for Google Sign-In:** The signing SHA-1 above does not match \`certificate_hash\` in \`google-services.json\`. Use that matching keystore in GitHub Secrets (\`KEYSTORE_BASE64\`) or register this SHA-1 in Firebase Console." >> "$GITHUB_STEP_SUMMARY"
+              fi
+            fi
           fi
 
       - name: Build Signed Customer APK (com.zypto.app)
@@ -102,11 +156,13 @@ jobs:
           APP_ID: com.zypto.app
           VERSION_CODE: ${{ github.run_number }}
           VERSION_NAME: ${{ inputs.version_name || '1.0.0' }}
-          KEYSTORE_FILE: ${{ github.workspace }}/release.keystore
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEYSTORE_FILE: ${{ env.SIGN_KEYSTORE_PATH }}
+          KEYSTORE_PASSWORD: ${{ env.SIGN_KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ env.SIGN_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ env.SIGN_KEY_PASS }}
         run: |
+          npm run build:user
+          VITE_APP_MODE=user npx cap sync android
           cat > android/app/src/main/res/values/strings.xml << 'EOF'
           <?xml version='1.0' encoding='utf-8'?>
           <resources>
@@ -116,8 +172,6 @@ jobs:
               <string name="custom_url_scheme">com.zypto.app</string>
           </resources>
           EOF
-          npm run build:user
-          npx cap sync android
           chmod +x android/gradlew
           set -o pipefail
           if ! (cd android && ./gradlew clean assembleRelease --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/gradle-user.log"); then
@@ -130,11 +184,11 @@ jobs:
             exit 1
           fi
           mkdir -p artifacts
-          if [ -f android/app/build/outputs/apk/release/app-release.apk ]; then
-            cp android/app/build/outputs/apk/release/app-release.apk artifacts/zypto-customer-signed.apk
-          else
-            cp android/app/build/outputs/apk/release/app-release-unsigned.apk artifacts/zypto-customer-unsigned.apk
+          if [ ! -f android/app/build/outputs/apk/release/app-release.apk ]; then
+            echo "::error::Expected signed Customer APK (app-release.apk) was not generated."
+            exit 1
           fi
+          cp android/app/build/outputs/apk/release/app-release.apk artifacts/zypto-customer.apk
 
       - name: Build Signed Delivery Partner APK (com.zypto.delivery)
         env:
@@ -147,11 +201,13 @@ jobs:
           APP_ID: com.zypto.delivery
           VERSION_CODE: ${{ github.run_number }}
           VERSION_NAME: ${{ inputs.version_name || '1.0.0' }}
-          KEYSTORE_FILE: ${{ github.workspace }}/release.keystore
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEYSTORE_FILE: ${{ env.SIGN_KEYSTORE_PATH }}
+          KEYSTORE_PASSWORD: ${{ env.SIGN_KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ env.SIGN_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ env.SIGN_KEY_PASS }}
         run: |
+          npm run build:delivery
+          VITE_APP_MODE=delivery npx cap sync android
           cat > android/app/src/main/res/values/strings.xml << 'EOF'
           <?xml version='1.0' encoding='utf-8'?>
           <resources>
@@ -161,8 +217,6 @@ jobs:
               <string name="custom_url_scheme">com.zypto.delivery</string>
           </resources>
           EOF
-          npm run build:delivery
-          npx cap sync android
           set -o pipefail
           if ! (cd android && ./gradlew clean assembleRelease --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/gradle-delivery.log"); then
             {
@@ -174,16 +228,73 @@ jobs:
             exit 1
           fi
           mkdir -p artifacts
-          if [ -f android/app/build/outputs/apk/release/app-release.apk ]; then
-            cp android/app/build/outputs/apk/release/app-release.apk artifacts/zypto-delivery-signed.apk
-          else
-            cp android/app/build/outputs/apk/release/app-release-unsigned.apk artifacts/zypto-delivery-unsigned.apk
+          if [ ! -f android/app/build/outputs/apk/release/app-release.apk ]; then
+            echo "::error::Expected signed Delivery APK (app-release.apk) was not generated."
+            exit 1
           fi
+          cp android/app/build/outputs/apk/release/app-release.apk artifacts/zypto-delivery.apk
+
+      - name: Build Signed Shop Partner APK (com.zypto.shop)
+        env:
+          VITE_APP_MODE: shop
+          VITE_APP_HOST_URL: ${{ vars.VITE_APP_HOST_URL || 'https://zyptosherghati.netlify.app' }}
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://zyptosherghati.netlify.app' }}
+          VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY }}
+          VITE_CLOUDINARY_CLOUD_NAME: ${{ secrets.VITE_CLOUDINARY_CLOUD_NAME }}
+          VITE_CLOUDINARY_UPLOAD_PRESET: ${{ secrets.VITE_CLOUDINARY_UPLOAD_PRESET }}
+          APP_ID: com.zypto.shop
+          VERSION_CODE: ${{ github.run_number }}
+          VERSION_NAME: ${{ inputs.version_name || '1.0.0' }}
+          KEYSTORE_FILE: ${{ env.SIGN_KEYSTORE_PATH }}
+          KEYSTORE_PASSWORD: ${{ env.SIGN_KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ env.SIGN_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ env.SIGN_KEY_PASS }}
+        run: |
+          npm run build:shop
+          VITE_APP_MODE=shop npx cap sync android
+          cat > android/app/src/main/res/values/strings.xml << 'EOF'
+          <?xml version='1.0' encoding='utf-8'?>
+          <resources>
+              <string name="app_name">Zypto Shop</string>
+              <string name="title_activity_main">Zypto Shop</string>
+              <string name="package_name">com.zypto.shop</string>
+              <string name="custom_url_scheme">com.zypto.shop</string>
+          </resources>
+          EOF
+          set -o pipefail
+          if ! (cd android && ./gradlew clean assembleRelease --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/gradle-shop.log"); then
+            {
+              echo "### Shop APK Gradle Failure"
+              echo '```text'
+              tail -n 120 "$RUNNER_TEMP/gradle-shop.log"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          mkdir -p artifacts
+          if [ ! -f android/app/build/outputs/apk/release/app-release.apk ]; then
+            echo "::error::Expected signed Shop APK (app-release.apk) was not generated."
+            exit 1
+          fi
+          cp android/app/build/outputs/apk/release/app-release.apk artifacts/zypto-shop.apk
+
+      - name: Verify APK signatures & package IDs
+        run: |
+          BUILD_TOOLS_DIR="$ANDROID_HOME/build-tools/36.0.0"
+          for apk in artifacts/zypto-customer.apk artifacts/zypto-delivery.apk artifacts/zypto-shop.apk; do
+            echo "=== Verifying $apk ==="
+            "$BUILD_TOOLS_DIR/apksigner" verify --verbose "$apk"
+            "$BUILD_TOOLS_DIR/aapt" dump badging "$apk" | head -n 2
+          done
+          ls -lh artifacts/*.apk
 
       - name: Clean up sensitive decoded files
         if: always()
         run: |
-          rm -f "${{ github.workspace }}/release.keystore" android/app/google-services.json
+          rm -f "${{ github.workspace }}/release.keystore"
+          if [ "${DECODED_GOOGLE_SERVICES:-false}" = "true" ]; then
+            rm -f android/app/google-services.json
+          fi
 
       - name: Upload APKs as Artifacts
         uses: actions/upload-artifact@v4

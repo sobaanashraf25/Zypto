@@ -69,12 +69,23 @@ const showBootError = (detail: string) => {
 
 window.addEventListener('error', (event) => {
   const message = event.error?.message || event.message || 'Startup error';
+  if (message.includes('ResizeObserver') || message.includes('Script error')) return;
   showBootError(message);
 });
 
 window.addEventListener('unhandledrejection', (event) => {
   const reason = event.reason;
   const message = reason instanceof Error ? reason.message : String(reason || 'Startup error');
+  const lower = message.toLowerCase();
+  if (
+    lower.includes('cancel') ||
+    lower.includes('network') ||
+    lower.includes('offline') ||
+    lower.includes('permission')
+  ) {
+    event.preventDefault();
+    return;
+  }
   showBootError(message);
 });
 

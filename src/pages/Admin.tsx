@@ -1108,9 +1108,11 @@ const Admin = () => {
                 <span className="text-[10px] font-black text-accent uppercase tracking-widest tracking-tighter">Operational • LIVE</span>
               </div>
             </div>
-            <div className="w-12 h-12 bg-primary rounded-2xl flex items-center justify-center text-black shadow-lg shadow-primary/20 rotate-3">
-              <LayoutDashboard size={24} />
-            </div>
+            <img
+              src="/zypto-logo.png"
+              alt="Zypto"
+              className="w-12 h-12 rounded-full object-contain shadow-md"
+            />
           </div>
 
           <div className="flex gap-2 overflow-x-auto hide-scrollbar pb-2">

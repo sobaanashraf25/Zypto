@@ -6,11 +6,11 @@ const Maintenance: React.FC = () => {
   return (
     <div className="min-h-screen bg-bg-main flex flex-col items-center justify-center p-6 text-center">
       <motion.div 
-        initial={{ scale: 0, rotate: -180 }}
-        animate={{ scale: 1, rotate: 0 }}
-        className="w-24 h-24 bg-primary/10 rounded-[2rem] flex items-center justify-center text-primary mb-8"
+        initial={{ scale: 0.7, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        className="w-24 h-24 rounded-full shadow-lg overflow-hidden mb-8"
       >
-        <Hammer size={48} />
+        <img src="/zypto-logo.png" alt="Zypto" className="w-full h-full object-contain" />
       </motion.div>
       
       <h1 className="text-3xl font-black text-text-primary uppercase tracking-tighter italic mb-4">

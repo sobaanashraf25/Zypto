@@ -557,7 +557,7 @@ const ShopDashboard: React.FC = () => {
     try {
       localStorage.removeItem('shop_session_id');
       await auth.signOut();
-      window.location.href = '/login';
+      navigate('/login', { replace: true });
     } catch (error) {
       toast.error('Logout failed');
     }
@@ -654,9 +654,9 @@ const ShopDashboard: React.FC = () => {
       {/* Desktop Sidebar */}
       <aside className="hidden sm:flex w-72 bg-white border-r border-gray-100 flex-col sticky top-0 h-screen z-20">
         <div className="p-8 pb-10">
-          <h1 className="text-3xl font-black text-gray-900 italic tracking-tighter flex items-center gap-3">
-            <div className="w-10 h-10 bg-primary rounded-xl rotate-3 flex items-center justify-center text-white italic">Z</div>
-            ZYPTO<span className="text-primary">PRO</span>
+          <h1 className="text-2xl font-black text-gray-900 italic tracking-tighter flex items-center gap-3">
+            <img src="/zypto-logo.png" alt="Zypto" className="w-11 h-11 rounded-full object-contain shadow-sm" />
+            ZYPTO<span className="text-primary">SHOP</span>
           </h1>
           <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.4em] mt-2 ml-1">Merchant Panel</p>
         </div>
@@ -702,9 +702,12 @@ const ShopDashboard: React.FC = () => {
       <main className="flex-1 p-6 sm:p-12 pb-32 sm:pb-12 max-w-6xl mx-auto w-full">
         {/* Mobile Header */}
         <div className="sm:hidden flex items-center justify-between mb-10">
-          <div>
-            <h1 className="text-2xl font-black text-gray-900 italic tracking-tighter">ZYPTOPRO</h1>
-            <p className="text-[10px] font-black text-primary uppercase tracking-[0.3em]">{activeSection}</p>
+          <div className="flex items-center gap-3">
+            <img src="/zypto-logo.png" alt="Zypto" className="w-10 h-10 rounded-full object-contain shadow-sm" />
+            <div>
+              <h1 className="text-xl font-black text-gray-900 italic tracking-tighter leading-none">ZYPTO SHOP</h1>
+              <p className="text-[10px] font-black text-primary uppercase tracking-[0.25em] mt-0.5">{activeSection}</p>
+            </div>
           </div>
           <button className="w-12 h-12 bg-white rounded-2xl shadow-sm border border-gray-100 flex items-center justify-center text-gray-400">
             <Bell size={20} />

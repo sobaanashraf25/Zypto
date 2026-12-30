@@ -33,7 +33,7 @@ const About: React.FC = () => {
 
         <div className="space-y-4">
           <div className="flex items-center gap-3 text-primary">
-            <ShoppingBag size={24} strokeWidth={3} />
+            <img src="/zypto-logo.png" alt="Zypto" className="w-10 h-10 rounded-full object-contain shadow-sm" />
             <h3 className="text-lg font-black text-gray-900 uppercase tracking-widest">The Zypto Way</h3>
           </div>
           <p className="text-gray-600 font-medium leading-relaxed">

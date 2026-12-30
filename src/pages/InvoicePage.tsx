@@ -172,9 +172,11 @@ const InvoicePage: React.FC = () => {
         <div className="flex flex-wrap justify-between items-start gap-4 pb-6 border-b border-border-subtle">
           <div>
             <div className="flex items-center gap-3">
-              {shopSettings?.logoImage && (
-                <img src={shopSettings.logoImage} alt="Logo" className="w-10 h-10 object-contain rounded-lg" />
-              )}
+              <img
+                src="/zypto-logo.png"
+                alt="Zypto Logo"
+                className="w-11 h-11 object-contain rounded-full shrink-0"
+              />
               <h1 className="text-3xl font-black italic tracking-tight text-text-primary">
                 {shopSettings?.shopName || 'Zypto.'}
               </h1>

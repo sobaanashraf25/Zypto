@@ -1,17 +1,17 @@
 import { Capacitor } from '@capacitor/core';
 
-export type AppMode = 'user' | 'delivery' | 'web';
+export type AppMode = 'user' | 'delivery' | 'shop' | 'web';
 
 const rawMode = String((import.meta as any).env.VITE_APP_MODE || 'web').toLowerCase();
 
 export const APP_MODE: AppMode =
-  rawMode === 'user' || rawMode === 'delivery' ? rawMode : 'web';
+  rawMode === 'user' || rawMode === 'delivery' || rawMode === 'shop' ? rawMode : 'web';
 
 export const IS_NATIVE_APP = Capacitor.isNativePlatform();
 
 /**
  * Admin panel is strictly web-only.
- * No Android/iOS APK or dedicated user/delivery build can ever access /admin.
+ * No Android/iOS APK or dedicated user/delivery/shop build can ever access /admin.
  */
 export const isAdminPanelAllowed = (): boolean => {
   return !IS_NATIVE_APP && APP_MODE === 'web';
@@ -19,6 +19,10 @@ export const isAdminPanelAllowed = (): boolean => {
 
 export const isDeliveryPortalAllowed = (): boolean => {
   return APP_MODE === 'delivery' || APP_MODE === 'web';
+};
+
+export const isShopPortalAllowed = (): boolean => {
+  return APP_MODE === 'shop' || APP_MODE === 'web';
 };
 
 export const isUserStorefrontAllowed = (): boolean => {

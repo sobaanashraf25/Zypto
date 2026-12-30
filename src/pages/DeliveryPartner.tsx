@@ -1,7 +1,8 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { collection, onSnapshot, query, where, updateDoc, doc, setDoc, addDoc, orderBy, serverTimestamp } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../firebase';
+import { db, auth, handleFirestoreError, OperationType } from '../firebase';
+import { signInAnonymously } from 'firebase/auth';
 import { Order, OrderStatus } from '../types';
 import { toast } from 'sonner';
 import { Clock, MapPin, Phone, MessageSquare, CheckCircle2, ChevronRight, Navigation, ShieldCheck, Store, Check, Truck, Smartphone, User, Camera, LogOut, ArrowLeft, Send, Zap, BellRing } from 'lucide-react';
@@ -46,10 +47,12 @@ const DeliveryPartner: React.FC = () => {
   const { user, shopSettings, shops } = useAppContext();
   const routingControlRef = useRef<any>(null);
 
+  const localSessionIdRef = useRef<string | null>(null);
+
   useEffect(() => {
     const savedPartner = localStorage.getItem('delivery_partner');
     if (!savedPartner) {
-      navigate('/delivery-login');
+      navigate('/delivery-login', { replace: true });
       return;
     }
     let parsed: any = null;
@@ -57,20 +60,33 @@ const DeliveryPartner: React.FC = () => {
       parsed = JSON.parse(savedPartner);
     } catch {
       localStorage.removeItem('delivery_partner');
-      navigate('/delivery-login');
+      navigate('/delivery-login', { replace: true });
       return;
     }
     if (!parsed?.id) {
       localStorage.removeItem('delivery_partner');
-      navigate('/delivery-login');
+      navigate('/delivery-login', { replace: true });
       return;
     }
+    localSessionIdRef.current = parsed.sessionId || null;
     setPartner(parsed);
+
+    if (!auth.currentUser) {
+      signInAnonymously(auth).catch(() => {});
+    }
+
     const unsub = onSnapshot(
       doc(db, 'deliveryPartners', parsed.id),
       (snap) => {
         if (snap.exists()) {
-          setPartner((prev: any) => ({ ...prev, ...snap.data() }));
+          const data = snap.data();
+          if (data.sessionId && localSessionIdRef.current && data.sessionId !== localSessionIdRef.current) {
+            toast.info('You have been logged in on another device.');
+            localStorage.removeItem('delivery_partner');
+            navigate('/delivery-login', { replace: true });
+            return;
+          }
+          setPartner((prev: any) => ({ ...prev, ...data }));
         }
       },
       (err) => console.warn('Partner sync warning:', err)
@@ -128,18 +144,6 @@ const DeliveryPartner: React.FC = () => {
   useEffect(() => {
     if (!partner?.id) return;
 
-    // Listen to partner document for remote logout
-    const unsubPartner = onSnapshot(doc(db, 'deliveryPartners', partner.id), (doc) => {
-      if (doc.exists()) {
-        const data = doc.data();
-        if (data.sessionId && partner.sessionId && data.sessionId !== partner.sessionId) {
-          toast.info('You have been logged in on another device.');
-          localStorage.removeItem('delivery_partner');
-          navigate('/delivery-login');
-        }
-      }
-    });
-
     // Fetch all orders for this partner to calculate stats
     const statsQuery = query(
       collection(db, 'orders'),
@@ -184,7 +188,6 @@ const DeliveryPartner: React.FC = () => {
       toast.error("Failed to fetch orders. Please check permissions.");
     });
     return () => {
-      unsubPartner();
       unsubStats();
       unsub();
     };
@@ -262,7 +265,7 @@ const DeliveryPartner: React.FC = () => {
     try {
       await claimOrderForPartner(order.id, {
         deliveryPartnerId: partner.id,
-        deliveryPartnerAuthUid: partner.authUid || user?.uid,
+        deliveryPartnerAuthUid: partner.authUid || user?.uid || auth.currentUser?.uid || '',
         deliveryPartnerName: partner.name,
         deliveryPartnerPhone: partner.phone,
         deliveryPartnerVehicleName: partner.vehicleName || '',
@@ -515,7 +518,10 @@ const DeliveryPartner: React.FC = () => {
                 </div>
               </button>
               <div className="flex flex-col">
-                <h1 className="text-lg font-black text-gray-900 leading-tight uppercase italic tracking-tighter">Delivery Hub</h1>
+                <div className="flex items-center gap-1.5">
+                  <img src="/zypto-logo.png" alt="Zypto" className="w-5 h-5 rounded-full object-contain shrink-0" />
+                  <h1 className="text-lg font-black text-gray-900 leading-tight uppercase italic tracking-tighter">Zypto Rider</h1>
+                </div>
                 <div className="flex items-center gap-1.5 mt-0.5">
                   <div className={`w-2 h-2 rounded-full ${isOnline ? 'bg-green-500 animate-pulse' : 'bg-red-500'}`} />
                   <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{partner?.vehicleName || 'No Vehicle'} • {partner?.vehicleNumber || 'No Number'}</span>

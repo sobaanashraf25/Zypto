@@ -203,7 +203,7 @@ const Checkout: React.FC = () => {
       }, {});
 
       const shopIds = Object.keys(itemsByShop);
-      const shopLogo = shopSettings?.logoImage || '';
+      const shopLogo = shopSettings?.logoImage || 'https://zyptosherghati.netlify.app/zypto-logo.png';
 
       // Create a separate order per shop
       for (let i = 0; i < shopIds.length; i++) {

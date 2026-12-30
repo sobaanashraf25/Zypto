@@ -1,10 +1,22 @@
 import { CapacitorConfig } from '@capacitor/cli';
 
-const isDeliveryApp = process.env.VITE_APP_MODE === 'delivery';
+const appMode = String(process.env.VITE_APP_MODE || 'user').toLowerCase();
+
+const appIdMap: Record<string, string> = {
+  delivery: 'com.zypto.delivery',
+  shop: 'com.zypto.shop',
+  user: 'com.zypto.app',
+};
+
+const appNameMap: Record<string, string> = {
+  delivery: 'Zypto Rider',
+  shop: 'Zypto Shop',
+  user: 'Zypto',
+};
 
 const config: CapacitorConfig = {
-  appId: isDeliveryApp ? 'com.zypto.delivery' : 'com.zypto.app',
-  appName: isDeliveryApp ? 'Zypto Rider' : 'Zypto',
+  appId: appIdMap[appMode] || 'com.zypto.app',
+  appName: appNameMap[appMode] || 'Zypto',
   webDir: 'dist',
   server: {
     androidScheme: 'https',

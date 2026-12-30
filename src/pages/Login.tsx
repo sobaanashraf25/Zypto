@@ -13,6 +13,7 @@ import { useAppContext } from '../context/AppContext';
 import { useProduct } from '../context/ProductContext';
 import { Capacitor } from '@capacitor/core';
 import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
+import { performGoogleSignIn } from '../lib/googleAuth';
 
 const PRODUCT_IMAGES = [
   "https://images.unsplash.com/photo-1550989460-0adf9ea622e2?w=300&h=400&fit=crop", // Groceries
@@ -38,7 +39,7 @@ const Login = () => {
   const [name, setName] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [mode, setMode] = useState<'login' | 'name' | 'shop' | 'delivery' | 'phone' | 'otp-verify'>(
-    APP_MODE === 'delivery' ? 'delivery' : 'login'
+    APP_MODE === 'delivery' ? 'delivery' : APP_MODE === 'shop' ? 'shop' : 'login'
   );
   const [shopUsername, setShopUsername] = useState('');
   const [shopPassword, setShopPassword] = useState('');
@@ -49,16 +50,26 @@ const Login = () => {
 
   useEffect(() => {
     if (authContext?.user && authContext?.profile) {
-       // Check if profile is complete
-       if (authContext.profile.name && authContext.profile.phone) {
-         if (mode === 'name') return; // Don't interrupt if they just saved
-         navigate('/');
-       } else {
-         // Profile is incomplete but user is logged in
-         if (mode !== 'name') {
-           setMode('name');
-         }
-       }
+      if (APP_MODE === 'shop') {
+        if (authContext.profile.role === 'shop' || authContext.isAdmin) {
+          navigate('/shop-dashboard', { replace: true });
+        }
+        return;
+      }
+      if (authContext.profile.role === 'shop') {
+        navigate('/shop-dashboard', { replace: true });
+        return;
+      }
+      // Check if profile is complete
+      if (authContext.profile.name && authContext.profile.phone) {
+        if (mode === 'name') return; // Don't interrupt if they just saved
+        navigate('/');
+      } else {
+        // Profile is incomplete but user is logged in
+        if (mode !== 'name') {
+          setMode('name');
+        }
+      }
     }
   }, [authContext, navigate, mode]);
 
@@ -235,12 +246,13 @@ const Login = () => {
         const partnerData = partnerDoc.data();
         
         if (partnerData.password === deliveryPassword.trim()) {
-          localStorage.setItem('delivery_partner', JSON.stringify({
-            id: partnerDoc.id,
-            ...partnerData,
-            authUid: auth.currentUser?.uid
-          }));
-          
+          if (partnerData.disabled === true || partnerData.isBanned === true) {
+            toast.error('Your account is deactivated. Contact admin.');
+            return;
+          }
+          const sessionId = Math.random().toString(36).substring(2) + Date.now().toString(36);
+          const uid = auth.currentUser?.uid || '';
+
           await updateProfile({
             role: 'delivery',
             name: partnerData.name,
@@ -248,8 +260,21 @@ const Login = () => {
             updatedAt: new Date().toISOString()
           });
 
+          await updateDoc(doc(db, 'deliveryPartners', partnerDoc.id), {
+            authUid: uid,
+            lastLogin: new Date().toISOString(),
+            sessionId,
+          }).catch(() => {});
+
+          localStorage.setItem('delivery_partner', JSON.stringify({
+            id: partnerDoc.id,
+            ...partnerData,
+            authUid: uid,
+            sessionId,
+          }));
+
           toast.success(`Welcome ${partnerData.name}!`);
-          navigate('/delivery-dashboard');
+          navigate('/delivery-dashboard', { replace: true });
         } else {
           toast.error('Invalid password');
         }
@@ -263,6 +288,34 @@ const Login = () => {
     }
   };
 
+  const completeShopSession = async (shopId: string, shopData: Shop, emailFallback?: string) => {
+    const newSessionId = Math.random().toString(36).substring(2) + Date.now().toString(36);
+    localStorage.setItem('shop_session_id', newSessionId);
+
+    // CRITICAL: Write users/{uid} with role:'shop' & shopId FIRST
+    // so firestore.rules allows the subsequent update to shops/{shopId}.
+    await updateProfile({
+      role: 'shop',
+      shopId,
+      name: shopData.name,
+      email: shopData.email || emailFallback || '',
+      updatedAt: new Date().toISOString(),
+      sessionId: newSessionId,
+    });
+
+    try {
+      await updateDoc(doc(db, 'shops', shopId), {
+        activeSessionId: newSessionId,
+        lastLoginAt: new Date().toISOString(),
+      });
+    } catch (syncErr) {
+      console.warn('Shop session timestamp sync warning:', syncErr);
+    }
+
+    toast.success(`Welcome ${shopData.name}!`);
+    navigate('/shop-dashboard', { replace: true });
+  };
+
   const handleShopLogin = async () => {
     if (!shopUsername || !shopPassword) {
       toast.error('Please enter credentials');
@@ -271,80 +324,72 @@ const Login = () => {
     setLoading(true);
     
     try {
-        if (!auth.currentUser) {
-          await signInAnonymously(auth);
-        }
+      if (!auth.currentUser) {
+        await signInAnonymously(auth);
+      }
 
-        const q = query(
-          collection(db, 'shops'), 
-          where('username', '==', shopUsername.trim())
-        );
-        
-        const snapshot = await getDocs(q);
-        
-        if (!snapshot.empty) {
-          const shopDoc = snapshot.docs[0];
-          const shopData = shopDoc.data() as Shop;
-          
-          if (shopData.password === shopPassword.trim()) {
-            const newSessionId = Math.random().toString(36).substring(7);
-            localStorage.setItem('shop_session_id', newSessionId);
-            
-            await updateDoc(doc(db, 'shops', shopDoc.id), { 
-              activeSessionId: newSessionId,
-              lastLoginAt: new Date().toISOString()
-            });
+      const trimmedUser = shopUsername.trim();
+      const trimmedPass = shopPassword.trim();
+      const q = query(collection(db, 'shops'), where('username', '==', trimmedUser));
+      const snapshot = await getDocs(q);
 
-            await updateProfile({
-              role: 'shop',
-              shopId: shopDoc.id,
-              name: shopData.name,
-              email: shopData.email || '',
-              updatedAt: new Date().toISOString(),
-              sessionId: newSessionId
-            });
+      let matchedDoc = !snapshot.empty ? snapshot.docs[0] : null;
+      if (!matchedDoc) {
+        const allShopsSnap = await getDocs(collection(db, 'shops'));
+        matchedDoc =
+          allShopsSnap.docs.find(
+            (d) => String(d.data().username || '').toLowerCase() === trimmedUser.toLowerCase()
+          ) || null;
+      }
 
-            toast.success(`Welcome ${shopData.name}!`);
-            navigate('/shop-dashboard');
-          } else {
-            toast.error('Invalid password');
-          }
-        } else {
-          // Case insensitive fallback check (local)
-          const allShopsSnap = await getDocs(collection(db, 'shops'));
-          const found = allShopsSnap.docs.find(d => d.data().username?.toLowerCase() === shopUsername.trim().toLowerCase());
-          
-          if (found) {
-            const shopData = found.data() as Shop;
-            if (shopData.password === shopPassword.trim()) {
-              const newSessionId = Math.random().toString(36).substring(7);
-              localStorage.setItem('shop_session_id', newSessionId);
-              
-              await updateDoc(doc(db, 'shops', found.id), { 
-                activeSessionId: newSessionId,
-                lastLoginAt: new Date().toISOString()
-              });
+      if (!matchedDoc) {
+        toast.error('Shop account not found. Please contact admin.');
+        return;
+      }
 
-              await updateProfile({
-                role: 'shop',
-                shopId: found.id,
-                name: shopData.name,
-                email: shopData.email || '',
-                updatedAt: new Date().toISOString(),
-                sessionId: newSessionId
-              });
-              toast.success(`Welcome ${shopData.name}!`);
-              navigate('/shop-dashboard');
-            } else {
-              toast.error('Invalid password');
-            }
-          } else {
-            toast.error('Shop settings not found. Please contact admin.');
-          }
-        }
+      const shopData = matchedDoc.data() as Shop;
+      if (shopData.password !== trimmedPass) {
+        toast.error('Invalid password');
+        return;
+      }
+
+      await completeShopSession(matchedDoc.id, shopData);
     } catch (error: any) {
       console.error('Shop login error:', error);
-      toast.error(error.message || 'Login failed');
+      toast.error(error?.message || 'Login failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleShopGoogleLogin = async () => {
+    setLoading(true);
+    try {
+      const authRes = await performGoogleSignIn();
+      if (authRes.cancelled || !authRes.user) return;
+      const gUser = authRes.user;
+      const gEmail = String(gUser.email || '').trim().toLowerCase();
+
+      if (!gEmail) {
+        await auth.signOut().catch(() => {});
+        toast.error('Could not read your Google email address.');
+        return;
+      }
+
+      const allShopsSnap = await getDocs(collection(db, 'shops'));
+      const matchedDoc = allShopsSnap.docs.find(
+        (d) => String(d.data().email || '').trim().toLowerCase() === gEmail
+      );
+
+      if (!matchedDoc) {
+        await auth.signOut().catch(() => {});
+        toast.error('No shop is linked to this Google email. Ask Admin to add your email to your shop.');
+        return;
+      }
+
+      await completeShopSession(matchedDoc.id, matchedDoc.data() as Shop, gEmail);
+    } catch (error: any) {
+      toast.error(error?.message || 'Google login failed for shop');
     } finally {
       setLoading(false);
     }
@@ -353,49 +398,25 @@ const Login = () => {
   const handleGoogleLogin = async () => {
     setLoading(true);
     try {
-      let user;
-      if (Capacitor.isNativePlatform()) {
-        const result = await FirebaseAuthentication.signInWithGoogle();
-        const idToken = result.credential?.idToken;
-
-        if (idToken) {
-          const cred = GoogleAuthProvider.credential(idToken);
-          const webResult = await signInWithCredential(auth, cred);
-          user = webResult.user;
-        } else if (auth.currentUser) {
-          user = auth.currentUser;
-        } else {
-          throw new Error(
-            'Google Sign-In did not return a login token. Ensure google-services.json and release SHA-1 are added in Firebase.'
-          );
-        }
-      } else {
-        const provider = new GoogleAuthProvider();
-        provider.setCustomParameters({ prompt: 'select_account' });
-        const result = await signInWithPopup(auth, provider);
-        user = result.user;
-      }
-
-      if (!user) throw new Error('Authentication failed');
+      const authRes = await performGoogleSignIn();
+      if (authRes.cancelled || !authRes.user) return;
+      const user = authRes.user;
 
       const userDoc = await getDoc(doc(db, 'users', user.uid));
+      if (userDoc.exists() && userDoc.data()?.role === 'shop') {
+        toast.success('Welcome back!');
+        navigate('/shop-dashboard', { replace: true });
+        return;
+      }
       if (!userDoc.exists() || !userDoc.data()?.name || !userDoc.data()?.phone) {
         setMode('name');
         if (user.displayName) setName(user.displayName);
       } else {
         toast.success('Login successful');
-        navigate('/');
+        navigate('/', { replace: true });
       }
     } catch (error: any) {
-      const msg = String(error?.message || '');
-      if (error?.code === 'auth/popup-closed-by-user' || msg.toLowerCase().includes('cancel')) {
-        return;
-      }
-      if (msg.includes('10') || msg.toLowerCase().includes('developer error')) {
-        toast.error('Google Sign-In setup incomplete: add this APK SHA-1 fingerprint to Firebase Console.');
-      } else {
-        toast.error(msg || 'Failed to login with Google');
-      }
+      toast.error(error?.message || 'Failed to login with Google');
     } finally {
       setLoading(false);
     }
@@ -461,16 +482,16 @@ const Login = () => {
           <motion.div 
             initial={{ scale: 0.5, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
-            className="w-16 h-16 bg-accent rounded-2xl mx-auto flex items-center justify-center shadow-xl shadow-accent/20 mb-3 overflow-hidden"
+            className="w-24 h-24 rounded-full mx-auto flex items-center justify-center shadow-2xl mb-3 overflow-hidden"
           >
-            {shopSettings?.logoImage ? (
-              <img src={shopSettings.logoImage} className="w-full h-full object-cover" alt="Logo" />
-            ) : (
-              <ShoppingBag size={32} className="text-white" />
-            )}
+            <img src="/zypto-logo.png" className="w-full h-full object-contain" alt="Zypto Logo" />
           </motion.div>
-          <h1 className="text-3xl font-black italic uppercase tracking-tighter text-accent">{shopSettings?.shopName || 'Zypto'}</h1>
-          <p className="text-[9px] font-black tracking-[0.4em] text-gray-500 uppercase mt-0.5">{shopSettings?.preparationTime || '15 Minute'} Delivery</p>
+          <h1 className="text-3xl font-black italic uppercase tracking-tighter text-accent">
+            {APP_MODE === 'shop' ? 'Zypto Shop' : shopSettings?.shopName || 'Zypto'}
+          </h1>
+          <p className="text-[9px] font-black tracking-[0.4em] text-gray-500 uppercase mt-0.5">
+            {APP_MODE === 'shop' ? 'Partner App' : `${shopSettings?.preparationTime || '15 Minute'} Delivery`}
+          </p>
         </div>
       </div>
 
@@ -678,12 +699,14 @@ const Login = () => {
               exit={{ opacity: 0, x: -20 }}
               className="flex-1 space-y-6"
             >
-              <button 
-                onClick={() => setMode('login')}
-                className="flex items-center gap-2 text-gray-500 font-bold text-sm mb-4"
-              >
-                <ArrowLeft size={18} /> Back
-              </button>
+              {APP_MODE !== 'shop' && (
+                <button
+                  onClick={() => setMode('login')}
+                  className="flex items-center gap-2 text-gray-500 font-bold text-sm mb-4"
+                >
+                  <ArrowLeft size={18} /> Back
+                </button>
+              )}
 
               
               <div className="mb-2">
@@ -727,6 +750,21 @@ const Login = () => {
                   className="w-full bg-accent text-white py-5 rounded-2xl font-black text-lg transition-all active:scale-95 shadow-lg shadow-accent/20"
                 >
                   {loading ? 'Authenticating...' : 'Enter Dashboard'}
+                </button>
+
+                <div className="flex items-center gap-4 py-1">
+                  <div className="h-[1px] bg-gray-100 flex-1" />
+                  <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Or</span>
+                  <div className="h-[1px] bg-gray-100 flex-1" />
+                </div>
+
+                <button
+                  onClick={handleShopGoogleLogin}
+                  disabled={loading}
+                  className="w-full bg-white border border-gray-200 text-gray-800 py-4 rounded-2xl font-bold text-sm transition-all active:scale-95 shadow-sm flex items-center justify-center gap-2.5"
+                >
+                  <Chrome size={18} className="text-accent" />
+                  <span>Continue with Google</span>
                 </button>
               </div>
             </motion.div>

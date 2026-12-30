@@ -21,9 +21,11 @@ const DownloadAPK: React.FC = () => {
 
       <div className="p-4 space-y-5">
         <div className="bg-bg-card border border-border-subtle rounded-3xl p-6 text-center shadow-soft space-y-3">
-          <div className="w-14 h-14 bg-bg-sub border border-border-subtle rounded-2xl flex items-center justify-center mx-auto">
-            <Smartphone size={28} className="text-accent" />
-          </div>
+          <img
+            src="/zypto-logo-dark.png"
+            alt="Zypto"
+            className="w-20 h-20 rounded-2xl object-contain mx-auto shadow-md"
+          />
           <h2 className="text-xl font-black text-text-primary tracking-tight">Zypto</h2>
           <p className="text-xs text-text-secondary max-w-[260px] mx-auto leading-relaxed">
             Install directly to your home screen on Android or iPhone, or use the signed Android APKs.
@@ -37,11 +39,9 @@ const DownloadAPK: React.FC = () => {
           <h3 className="text-xs font-black uppercase tracking-widest text-text-muted">App Versions</h3>
 
           <div className="flex items-start gap-3 p-3.5 bg-bg-sub/60 border border-border-subtle rounded-2xl">
-            <div className="w-9 h-9 bg-bg-card border border-border-subtle text-accent rounded-xl flex items-center justify-center shrink-0">
-              <Smartphone size={18} />
-            </div>
+            <img src="/zypto-logo.png" alt="Zypto" className="w-9 h-9 rounded-full object-contain shrink-0" />
             <div>
-              <p className="text-sm font-bold text-text-primary">Customer App</p>
+              <p className="text-sm font-bold text-text-primary">Zypto (Customer App)</p>
               <p className="text-xs text-text-secondary mt-0.5 leading-snug">
                 Browse nearby Sherghati shops and place Cash on Delivery orders.
               </p>
@@ -49,11 +49,19 @@ const DownloadAPK: React.FC = () => {
           </div>
 
           <div className="flex items-start gap-3 p-3.5 bg-bg-sub/60 border border-border-subtle rounded-2xl">
-            <div className="w-9 h-9 bg-bg-card border border-border-subtle text-text-primary rounded-xl flex items-center justify-center shrink-0">
-              <Truck size={18} />
-            </div>
+            <img src="/zypto-logo.png" alt="Zypto Shop" className="w-9 h-9 rounded-full object-contain shrink-0" />
             <div>
-              <p className="text-sm font-bold text-text-primary">Delivery Partner App</p>
+              <p className="text-sm font-bold text-text-primary">Zypto Shop (Shop Partner App)</p>
+              <p className="text-xs text-text-secondary mt-0.5 leading-snug">
+                Separate signed APK for shop owners to manage orders and inventory.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-start gap-3 p-3.5 bg-bg-sub/60 border border-border-subtle rounded-2xl">
+            <img src="/zypto-logo.png" alt="Zypto Rider" className="w-9 h-9 rounded-full object-contain shrink-0" />
+            <div>
+              <p className="text-sm font-bold text-text-primary">Zypto Rider (Delivery Partner App)</p>
               <p className="text-xs text-text-secondary mt-0.5 leading-snug">
                 Separate signed APK for delivery riders to pick up and deliver orders.
               </p>

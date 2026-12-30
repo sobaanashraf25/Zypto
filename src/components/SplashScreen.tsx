@@ -25,13 +25,9 @@ const SplashScreen: React.FC = React.memo(() => {
           initial={{ opacity: 0, y: -20, scale: 0.8 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
-          className="w-16 h-16 rounded-2xl bg-[#F8CB46] shadow-xl flex items-center justify-center mb-8 rotate-3"
+          className="w-24 h-24 rounded-full shadow-xl flex items-center justify-center mb-8 overflow-hidden"
         >
-          {shopSettings?.logoImage ? (
-             <img src={shopSettings.logoImage} alt="Logo" className="w-10 h-10 object-contain" />
-          ) : (
-             <ShoppingBag size={32} className="text-[#D35400] drop-shadow-sm" strokeWidth={2.5} />
-          )}
+          <img src="/zypto-logo.png" alt="Zypto" className="w-full h-full object-contain" />
         </motion.div>
 
         <motion.div

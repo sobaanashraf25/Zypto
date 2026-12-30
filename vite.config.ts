@@ -8,6 +8,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '.', '');
   const appMode = env.VITE_APP_MODE || process.env.VITE_APP_MODE || 'web';
   const isDeliveryApp = appMode === 'delivery';
+  const isShopApp = appMode === 'shop';
 
   return {
     plugins: [
@@ -16,7 +17,7 @@ export default defineConfig(({ mode }) => {
       VitePWA({
         registerType: 'autoUpdate',
         injectRegister: 'auto',
-        includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icon.svg', 'icon-maskable.svg'],
+        includeAssets: ['favicon.ico', 'favicon-32x32.png', 'apple-touch-icon.png', 'zypto-logo.png', 'zypto-logo-dark.png'],
         devOptions: {
           enabled: false,
           type: 'module',
@@ -50,15 +51,17 @@ export default defineConfig(({ mode }) => {
           ],
         },
         manifest: {
-          id: isDeliveryApp ? '/delivery-dashboard' : '/',
-          name: isDeliveryApp ? 'Zypto Partner' : 'Zypto Sherghati',
-          short_name: isDeliveryApp ? 'Zypto Rider' : 'Zypto',
+          id: isDeliveryApp ? '/delivery-dashboard' : isShopApp ? '/shop-dashboard' : '/',
+          name: isDeliveryApp ? 'Zypto Rider' : isShopApp ? 'Zypto Shop' : 'Zypto Sherghati',
+          short_name: isDeliveryApp ? 'Zypto Rider' : isShopApp ? 'Zypto Shop' : 'Zypto',
           description: isDeliveryApp
             ? 'Delivery partner app for Zypto Sherghati local shops.'
-            : 'Order groceries and daily essentials from nearby shops in Sherghati.',
-          theme_color: '#0C831F',
-          background_color: '#FFFFFF',
-          start_url: isDeliveryApp ? '/delivery-dashboard' : '/',
+            : isShopApp
+              ? 'Shop partner app to manage orders and inventory on Zypto.'
+              : 'Order groceries and daily essentials from nearby shops in Sherghati.',
+          theme_color: '#131313',
+          background_color: '#131313',
+          start_url: isDeliveryApp ? '/delivery-dashboard' : isShopApp ? '/shop-dashboard' : '/',
           display: 'standalone',
           orientation: 'portrait',
           scope: '/',
@@ -92,23 +95,31 @@ export default defineConfig(({ mode }) => {
                   icons: [{ src: '/pwa-192x192.png', sizes: '192x192' }],
                 },
               ]
-            : [
-                {
-                  name: 'Home',
-                  url: '/',
-                  icons: [{ src: '/pwa-192x192.png', sizes: '192x192' }],
-                },
-                {
-                  name: 'Search',
-                  url: '/search',
-                  icons: [{ src: '/pwa-192x192.png', sizes: '192x192' }],
-                },
-                {
-                  name: 'Cart',
-                  url: '/cart',
-                  icons: [{ src: '/pwa-192x192.png', sizes: '192x192' }],
-                },
-              ],
+            : isShopApp
+              ? [
+                  {
+                    name: 'Shop Orders',
+                    url: '/shop-dashboard',
+                    icons: [{ src: '/pwa-192x192.png', sizes: '192x192' }],
+                  },
+                ]
+              : [
+                  {
+                    name: 'Home',
+                    url: '/',
+                    icons: [{ src: '/pwa-192x192.png', sizes: '192x192' }],
+                  },
+                  {
+                    name: 'Search',
+                    url: '/search',
+                    icons: [{ src: '/pwa-192x192.png', sizes: '192x192' }],
+                  },
+                  {
+                    name: 'Cart',
+                    url: '/cart',
+                    icons: [{ src: '/pwa-192x192.png', sizes: '192x192' }],
+                  },
+                ],
         },
       }),
     ],

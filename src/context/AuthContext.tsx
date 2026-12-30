@@ -96,14 +96,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const updateProfile = async (data: Partial<UserProfile>) => {
-    if (!user) return;
+    const currentUser = user || auth.currentUser;
+    if (!currentUser) {
+      throw new Error('No authenticated user session');
+    }
     try {
-      const userRef = doc(db, 'users', user.uid);
-      await setDoc(userRef, data, { merge: true });
+      const userRef = doc(db, 'users', currentUser.uid);
+      await setDoc(userRef, { uid: currentUser.uid, ...data }, { merge: true });
       
       // Optimistically update state so that immediately following navigation
       // checks (like ProtectedRoute) get the expected role right away.
-      setProfile(prev => prev ? { ...prev, ...data } : data as UserProfile);
+      setProfile(prev => prev ? { ...prev, ...data } : ({ uid: currentUser.uid, ...data } as UserProfile));
       
       toast.success('Profile updated');
     } catch (error) {
@@ -114,7 +117,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const buySubscription = async () => {
-    if (!user) {
+    const currentUser = user || auth.currentUser;
+    if (!currentUser) {
       toast.error('Please login to buy subscription');
       return;
     }
@@ -131,7 +135,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const toggleFavorite = async (productId: string) => {
-    if (!user || !profile) {
+    const currentUser = user || auth.currentUser;
+    if (!currentUser || !profile) {
       toast.error('Please login to save favorites');
       return;
     }
