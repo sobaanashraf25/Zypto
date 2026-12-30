@@ -26,8 +26,9 @@ interface FreeLeafletMapProps {
   interactive?: boolean;
 }
 
-const CARTO_VOYAGER_TILES = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
-const OSM_FALLBACK_TILES = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+const ESRI_STREET_TILES =
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
+const OSM_FALLBACK_TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 
 function createMarkerIcon(type: FreeMapMarker['type'], heading = 0): L.DivIcon {
   if (type === 'shop') {
@@ -116,10 +117,10 @@ export const FreeLeafletMap: React.FC<FreeLeafletMapProps> = ({
       doubleClickZoom: interactive,
     });
 
-    const primaryTiles = L.tileLayer(CARTO_VOYAGER_TILES, {
-      attribution: '&copy; OpenStreetMap &copy; CARTO',
-      subdomains: 'abcd',
-      maxZoom: 20,
+    const primaryTiles = L.tileLayer(ESRI_STREET_TILES, {
+      attribution: 'Tiles &copy; Esri',
+      maxZoom: 19,
+      maxNativeZoom: 18,
     }).addTo(map);
 
     let fallbackAdded = false;
