@@ -1,6 +1,5 @@
 import React, { useEffect, useState, useRef, useMemo, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Map as GoogleMap, AdvancedMarker, InfoWindow, useMap, useAdvancedMarkerRef } from '@vis.gl/react-google-maps';
 import { ArrowLeft, Phone, MessageSquare, CheckCircle2, Clock, MapPin, ShieldCheck, Bike, Zap, FileText, Box, Crosshair, Store, Navigation } from 'lucide-react';
 import { db } from '../firebase';
 import { doc, onSnapshot, collection, addDoc, query, orderBy, serverTimestamp } from 'firebase/firestore';
@@ -10,9 +9,8 @@ import { useAppContext } from '../context/AppContext';
 import { ZYPTO_STORE_COORDS, calculateDistance } from '../lib/distance';
 import Invoice from '../components/Invoice';
 import PageTutorial from '../components/PageTutorial';
-import { GoogleMapsProvider } from '../components/GoogleMapsProvider';
-import { GoogleRouteRenderer, RouteComputedResult } from '../components/maps/GoogleRouteRenderer';
-import { GMP_ATTRIBUTION_IDS, GOOGLE_MAPS_API_KEY, GOOGLE_MAPS_MAP_ID } from '../lib/mapsConfig';
+import { FreeLeafletMap, FreeMapMarker } from '../components/maps/FreeLeafletMap';
+import { fetchOsrmRoute, LatLngLiteral } from '../lib/freeMaps';
 import { toast } from 'sonner';
 
 // --- Types & Constants ---
@@ -37,97 +35,6 @@ const getBearing = (start: [number, number], end: [number, number]) => {
   const x = Math.cos(startLat) * Math.sin(endLat) - Math.sin(startLat) * Math.cos(endLat) * Math.cos(endLng - startLng);
   const brng = (Math.atan2(y, x) * 180) / Math.PI;
   return (brng + 360) % 360;
-};
-
-interface GoogleMapControllerProps {
-  center: google.maps.LatLngLiteral;
-  autoFollow: boolean;
-  recenterSignal: number;
-  onUserInteraction: () => void;
-}
-
-const GoogleMapController: React.FC<GoogleMapControllerProps> = ({
-  center,
-  autoFollow,
-  recenterSignal,
-  onUserInteraction,
-}) => {
-  const map = useMap();
-  const lastPanRef = useRef<number>(0);
-  const lat = center.lat;
-  const lng = center.lng;
-
-  useEffect(() => {
-    if (!map) return;
-    const listener = map.addListener('dragstart', onUserInteraction);
-    return () => {
-      listener.remove();
-    };
-  }, [map, onUserInteraction]);
-
-  useEffect(() => {
-    if (!map || !autoFollow) return;
-    const now = Date.now();
-    if (now - lastPanRef.current > 1200) {
-      map.panTo({ lat, lng });
-      lastPanRef.current = now;
-    }
-  }, [map, lat, lng, autoFollow, recenterSignal]);
-
-  return null;
-};
-
-const ShopMarkerWithInfo: React.FC<{ position: google.maps.LatLngLiteral; name: string }> = ({ position, name }) => {
-  const [markerRef, marker] = useAdvancedMarkerRef();
-  const [open, setOpen] = useState(false);
-
-  return (
-    <>
-      <AdvancedMarker
-        ref={markerRef}
-        position={position}
-        onClick={() => setOpen((o) => !o)}
-        title={name}
-      >
-        <div className="bg-primary p-2.5 rounded-full border-2 border-white shadow-xl flex items-center justify-center">
-          <Store size={16} className="text-white" />
-        </div>
-      </AdvancedMarker>
-      {open && marker && (
-        <InfoWindow anchor={marker} onCloseClick={() => setOpen(false)}>
-          <div className="text-xs font-black text-gray-900">{name}</div>
-          <div className="text-[10px] font-bold text-gray-500">Pickup Store</div>
-        </InfoWindow>
-      )}
-    </>
-  );
-};
-
-const CustomerMarkerWithInfo: React.FC<{ position: google.maps.LatLngLiteral; address: string }> = ({ position, address }) => {
-  const [markerRef, marker] = useAdvancedMarkerRef();
-  const [open, setOpen] = useState(false);
-
-  return (
-    <>
-      <AdvancedMarker
-        ref={markerRef}
-        position={position}
-        onClick={() => setOpen((o) => !o)}
-        title="Delivery Location"
-        zIndex={100}
-      >
-        <div className="bg-indigo-600 p-2.5 rounded-full border-2 border-white shadow-xl flex items-center justify-center">
-          <MapPin size={16} className="text-white" />
-        </div>
-      </AdvancedMarker>
-      {open && marker && (
-        <InfoWindow anchor={marker} onCloseClick={() => setOpen(false)}>
-          <div className="text-xs font-black text-gray-900">Your Delivery Pin</div>
-          <div className="text-[10px] font-medium text-gray-600 max-w-[180px]">{address}</div>
-        </InfoWindow>
-      )}
-    </>
-  );
 };
 
 // --- Main Component ---
@@ -168,18 +75,36 @@ const OrderTracking: React.FC = () => {
     return [24.5850, 84.7950];
   }, [order?.userLocation?.lat, order?.userLocation?.lng, userLocation?.lat, userLocation?.lng]);
 
-  const storeLatLng = useMemo<google.maps.LatLngLiteral>(
+  const storeLatLng = useMemo<LatLngLiteral>(
     () => ({ lat: storePos[0], lng: storePos[1] }),
     [storePos[0], storePos[1]]
   );
-  const customerLatLng = useMemo<google.maps.LatLngLiteral>(
+  const customerLatLng = useMemo<LatLngLiteral>(
     () => ({ lat: customerPos[0], lng: customerPos[1] }),
     [customerPos[0], customerPos[1]]
   );
-  const deliveryLatLng = useMemo<google.maps.LatLngLiteral>(
+  const deliveryLatLng = useMemo<LatLngLiteral>(
     () => ({ lat: deliveryPos[0], lng: deliveryPos[1] }),
     [deliveryPos[0], deliveryPos[1]]
   );
+
+  const mapMarkers = useMemo<FreeMapMarker[]>(() => {
+    const list: FreeMapMarker[] = [
+      { id: 'shop', lat: storePos[0], lng: storePos[1], type: 'shop', title: order?.shopName || 'Zypto Store' },
+      { id: 'customer', lat: customerPos[0], lng: customerPos[1], type: 'customer', title: 'Delivery Location' },
+    ];
+    if (order?.status === 'out-for-delivery') {
+      list.push({
+        id: 'rider',
+        lat: deliveryPos[0],
+        lng: deliveryPos[1],
+        type: 'rider',
+        title: order.deliveryPartnerName || 'Delivery Rider',
+        heading: riderHeading,
+      });
+    }
+    return list;
+  }, [storePos, customerPos, deliveryPos, order?.status, order?.shopName, order?.deliveryPartnerName, riderHeading]);
 
   const etaText = useMemo(() => {
     if (!order) return 'Locating...';
@@ -199,35 +124,46 @@ const OrderTracking: React.FC = () => {
   }, [order?.status, deliveryPos, customerPos, routeMeta.durationMins, routeMeta.distanceKm]);
 
   // --- Handlers ---
-  const handleUserInteraction = useCallback(() => {
-    setAutoFollow(false);
-  }, []);
-
   const handleRecenter = () => {
     setAutoFollow(true);
     setRecenterSignal((s) => s + 1);
   };
 
-  const handleRouteComputed = useCallback((result: RouteComputedResult) => {
-    if (result.path.length > 0) {
-      const pts: [number, number][] = result.path.map((p) => [p.lat, p.lng]);
-      setRoutePoints(pts);
-      if (!prevPosRef.current) {
-        setDeliveryPos(pts[0]);
-        prevPosRef.current = pts[0];
-      }
-    }
-    setRouteMeta({
-      distanceKm: result.distanceMeters ? result.distanceMeters / 1000 : undefined,
-      durationMins: result.durationMillis ? Math.max(1, Math.round(result.durationMillis / 60000)) : undefined,
-    });
-  }, []);
+  const handleRouteComputed = useCallback(
+    (result: { distanceMeters: number; durationSeconds: number }) => {
+      setRouteMeta({
+        distanceKm: result.distanceMeters ? result.distanceMeters / 1000 : undefined,
+        durationMins: result.durationSeconds ? Math.max(1, Math.round(result.durationSeconds / 60)) : undefined,
+      });
+    },
+    []
+  );
 
   // --- Effects ---
 
+  // Preload free OSRM route path for smooth rider animation fallback
+  useEffect(() => {
+    let active = true;
+    fetchOsrmRoute(storeLatLng, customerLatLng).then((route) => {
+      if (!active) return;
+      setRoutePoints(route.path);
+      if (!prevPosRef.current && route.path.length > 0) {
+        setDeliveryPos(route.path[0]);
+        prevPosRef.current = route.path[0];
+      }
+      setRouteMeta({
+        distanceKm: route.distanceMeters / 1000,
+        durationMins: Math.max(1, Math.round(route.durationSeconds / 60)),
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, [storeLatLng.lat, storeLatLng.lng, customerLatLng.lat, customerLatLng.lng]);
+
   // Initial load delay for map stability
   useEffect(() => {
-    const timer = setTimeout(() => setShowMap(true), 500);
+    const timer = setTimeout(() => setShowMap(true), 120);
     return () => clearTimeout(timer);
   }, []);
 
@@ -371,86 +307,42 @@ const OrderTracking: React.FC = () => {
         <div className="flex flex-col gap-3 pointer-events-auto">
           <button 
             onClick={handleRecenter}
-            className={`p-3.5 rounded-full shadow-2xl border transition-all active:scale-90 ${autoFollow ? 'bg-primary text-white border-primary' : 'bg-white text-gray-700 border-gray-100'}`}
+            className={`p-3.5 rounded-full shadow-2xl border transition-all active:scale-90 ${autoFollow ? 'bg-[#FFCE00] text-[#131313] border-[#131313]/20' : 'bg-white text-gray-700 border-gray-100'}`}
           >
             <Crosshair size={22} className={autoFollow ? 'animate-pulse' : ''} />
           </button>
         </div>
       </div>
 
-      {/* Map Container (Full Height Background - Google Maps) */}
+      {/* Map Container (Full Height Background - Free OpenStreetMap + OSRM) */}
       <div className="absolute inset-0 z-0 h-[65vh] bg-gray-100">
-        {showMap && GOOGLE_MAPS_API_KEY ? (
-          <GoogleMapsProvider>
-            <GoogleMap
-              mapId={GOOGLE_MAPS_MAP_ID}
-              defaultCenter={deliveryLatLng}
-              defaultZoom={DEFAULT_ZOOM}
-              gestureHandling="greedy"
-              disableDefaultUI={true}
-              zoomControl={false}
-              internalUsageAttributionIds={GMP_ATTRIBUTION_IDS}
-              style={{ height: '100%', width: '100%' }}
-            >
-              <GoogleMapController
-                center={order.status === 'out-for-delivery' ? deliveryLatLng : storeLatLng}
-                autoFollow={autoFollow}
-                recenterSignal={recenterSignal}
-                onUserInteraction={handleUserInteraction}
-              />
-
-              <CustomerMarkerWithInfo position={customerLatLng} address={order.address} />
-              <ShopMarkerWithInfo position={storeLatLng} name={order.shopName || 'Zypto Store'} />
-
-              <GoogleRouteRenderer
-                origin={storeLatLng}
-                destination={customerLatLng}
-                travelMode="DRIVING"
-                strokeColor={order.status === 'out-for-delivery' ? '#E23744' : '#64748b'}
-                strokeWeight={order.status === 'out-for-delivery' ? 5 : 4}
-                onRouteComputed={handleRouteComputed}
-              />
-
-              {order.status === 'out-for-delivery' && (
-                <AdvancedMarker
-                  position={deliveryLatLng}
-                  zIndex={1000}
-                  title={order.deliveryPartnerName || 'Delivery Rider'}
-                >
-                  <div
-                    className="relative flex items-center justify-center transition-transform duration-500 ease-linear"
-                    style={{ transform: `rotate(${riderHeading}deg)` }}
-                  >
-                    <div className="bg-primary p-2.5 rounded-full border-2 border-white shadow-2xl relative z-10">
-                      <Bike size={20} className="text-white" />
-                    </div>
-                    <div className="absolute -inset-2 bg-primary/25 rounded-full animate-ping" />
-                  </div>
-                </AdvancedMarker>
-              )}
-            </GoogleMap>
-          </GoogleMapsProvider>
-        ) : GOOGLE_MAPS_API_KEY ? (
-          <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center text-gray-500">
-            <Navigation size={32} className="text-primary mb-2 animate-pulse" />
-            <p className="text-xs font-black uppercase tracking-widest">Loading Google Maps...</p>
-          </div>
+        {showMap ? (
+          <FreeLeafletMap
+            key={recenterSignal}
+            center={order.status === 'out-for-delivery' ? deliveryLatLng : storeLatLng}
+            zoom={DEFAULT_ZOOM}
+            markers={mapMarkers}
+            routeOrigin={storeLatLng}
+            routeDestination={customerLatLng}
+            routeColor={order.status === 'out-for-delivery' ? '#131313' : '#64748b'}
+            fitRouteBounds={true}
+            onRouteComputed={handleRouteComputed}
+            className="w-full h-full"
+          />
         ) : (
-          <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center gap-3 bg-[#FFF8DB]">
-            <div className="w-12 h-12 rounded-2xl bg-[#FFCE00] flex items-center justify-center shadow-sm">
-              <Navigation size={24} className="text-[#131313]" />
-            </div>
-            <p className="text-xs font-black text-[#131313] uppercase tracking-wider">Live Order Status Active</p>
-            <a
-              href={`https://www.google.com/maps/dir/?api=1&origin=${storePos[0]},${storePos[1]}&destination=${customerPos[0]},${customerPos[1]}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="bg-[#131313] text-[#FFCE00] px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider shadow-sm"
-            >
-              View Route on Maps
-            </a>
+          <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center text-gray-500">
+            <Navigation size={32} className="text-[#131313] mb-2 animate-pulse" />
+            <p className="text-xs font-black uppercase tracking-widest">Loading Live Map...</p>
           </div>
         )}
+        <a
+          href={`https://www.google.com/maps/dir/?api=1&origin=${storePos[0]},${storePos[1]}&destination=${customerPos[0]},${customerPos[1]}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="absolute bottom-24 right-3 z-[400] bg-white/95 text-[#131313] px-3 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider shadow-lg border border-gray-200 flex items-center gap-1.5"
+        >
+          <Navigation size={12} /> Directions
+        </a>
         
         {/* Status Overlay Pill */}
         <div className="absolute top-20 left-1/2 -translate-x-1/2 z-[500] w-max">

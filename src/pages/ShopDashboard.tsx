@@ -13,7 +13,7 @@ import {
   RefreshCw, ChevronRight, XCircle, BarChart3, TrendingUp, 
   DollarSign, ShoppingBag, Plus, Search, Edit3, Trash2, 
   ArrowUpRight, ArrowDownRight, Bell, Settings, Image as ImageIcon,
-  Check, X, AlertTriangle, Download, Upload, Eye, EyeOff,
+  Check, X, AlertTriangle, Download, Upload, Eye, EyeOff, Loader2,
   Star, MessageSquare, History, Wallet, BellRing, Minus, Truck, Shield, ShieldCheck
 } from 'lucide-react';
 import { Order, OrderStatus, Shop, FoodItem, Category } from '../types';
@@ -21,6 +21,8 @@ import { toast } from 'sonner';
 import { updateOrderStatusWithInventorySync } from '../lib/inventory';
 import { formatTime, formatDate, safeGetDate } from '../lib/dateUtils';
 import { sendOrderUpdateEmail } from '../services/emailService';
+import { uploadImageToImgbb } from '../services/imgbbService';
+import { normalizeImageUrl, getImageLinkIssue } from '../lib/imageQuality';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar } from 'recharts';
 
 // --- Sub-Components ---
@@ -71,6 +73,43 @@ const ProductModal = ({ isOpen, onClose, onSave, product, categories }: any) => 
   const [newExtra, setNewExtra] = useState({ name: '', price: 0 });
   const [newVariant, setNewVariant] = useState({ name: '', price: 0 });
   const [newGalleryUrl, setNewGalleryUrl] = useState('');
+  const [isUploadingMain, setIsUploadingMain] = useState(false);
+  const [isUploadingGallery, setIsUploadingGallery] = useState(false);
+
+  const handleMainUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = '';
+    try {
+      setIsUploadingMain(true);
+      const url = await uploadImageToImgbb(file);
+      setFormData((prev: any) => ({ ...prev, image: url }));
+      toast.success('Product image uploaded');
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not upload image');
+    } finally {
+      setIsUploadingMain(false);
+    }
+  };
+
+  const handleGalleryUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = '';
+    try {
+      setIsUploadingGallery(true);
+      const url = await uploadImageToImgbb(file);
+      setFormData((prev: any) => ({ ...prev, gallery: [...(prev.gallery || []), url] }));
+      toast.success('Gallery photo added');
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not upload image');
+    } finally {
+      setIsUploadingGallery(false);
+    }
+  };
+
+  const mainImageIssue = getImageLinkIssue(formData.image || '');
+  const galleryInputIssue = getImageLinkIssue(newGalleryUrl || '');
 
   if (!isOpen) return null;
 
@@ -188,45 +227,118 @@ const ProductModal = ({ isOpen, onClose, onSave, product, categories }: any) => 
             </div>
           </div>
 
-          <div className="space-y-4">
-             <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Main Image URL</label>
-             <input 
-               type="text" 
-               value={formData.image}
-               onChange={e => setFormData({...formData, image: e.target.value})}
-               className="w-full bg-gray-50 border-2 border-gray-100 rounded-2xl p-4 font-bold outline-none text-sm"
-             />
+          <div className="space-y-2.5">
+            <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">
+              Main Image (Link or Local Upload)
+            </label>
+            <div className="flex gap-2 items-center">
+              <input
+                type="text"
+                placeholder="Paste Google / direct image link or upload..."
+                value={formData.image}
+                onChange={e => setFormData({ ...formData, image: e.target.value })}
+                onBlur={e => {
+                  const cleaned = normalizeImageUrl(e.target.value);
+                  if (cleaned !== e.target.value) {
+                    setFormData({ ...formData, image: cleaned });
+                  }
+                }}
+                className="flex-1 bg-gray-50 border-2 border-gray-100 rounded-2xl p-3.5 font-bold outline-none focus:border-[#FFCE00] text-sm"
+              />
+              <label
+                className="w-12 h-12 rounded-2xl bg-gray-100 hover:bg-gray-200 text-gray-700 flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                title="Upload from device"
+              >
+                {isUploadingMain ? <Loader2 size={18} className="animate-spin" /> : <Upload size={18} />}
+                <input
+                  type="file"
+                  className="hidden"
+                  accept="image/*"
+                  onChange={handleMainUpload}
+                  disabled={isUploadingMain}
+                />
+              </label>
+              {formData.image ? (
+                <img
+                  src={normalizeImageUrl(formData.image)}
+                  alt="Preview"
+                  className="w-12 h-12 rounded-2xl object-cover border border-gray-200 shrink-0 bg-gray-50"
+                />
+              ) : (
+                <div className="w-12 h-12 rounded-2xl bg-gray-50 border border-dashed border-gray-200 flex items-center justify-center text-gray-300 shrink-0">
+                  <ImageIcon size={18} />
+                </div>
+              )}
+            </div>
+            {mainImageIssue && (
+              <p className="text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 flex items-start gap-1.5">
+                <AlertTriangle size={14} className="shrink-0 mt-0.5 text-amber-600" />
+                <span>{mainImageIssue}</span>
+              </p>
+            )}
           </div>
 
           {/* Gallery */}
-          <div className="space-y-4">
-            <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Gallery Images (Multiple)</label>
-            <div className="flex gap-2">
-              <input 
-                type="text" 
-                placeholder="Image URL"
+          <div className="space-y-3">
+            <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">
+              Gallery Images (Link or Upload)
+            </label>
+            <div className="flex gap-2 items-center">
+              <input
+                type="text"
+                placeholder="Paste Google / direct image URL"
                 value={newGalleryUrl}
                 onChange={e => setNewGalleryUrl(e.target.value)}
-                className="flex-1 bg-gray-50 border border-gray-100 rounded-xl px-4 py-2 text-xs font-bold"
+                onBlur={e => {
+                  const cleaned = normalizeImageUrl(e.target.value);
+                  if (cleaned !== e.target.value) setNewGalleryUrl(cleaned);
+                }}
+                className="flex-1 bg-gray-50 border border-gray-100 rounded-xl px-4 py-2.5 text-xs font-bold outline-none"
               />
-              <button 
+              <label
+                className="bg-gray-100 hover:bg-gray-200 text-gray-700 p-2.5 rounded-xl cursor-pointer shrink-0 flex items-center justify-center"
+                title="Upload gallery photo"
+              >
+                {isUploadingGallery ? <Loader2 size={15} className="animate-spin" /> : <Upload size={15} />}
+                <input
+                  type="file"
+                  className="hidden"
+                  accept="image/*"
+                  onChange={handleGalleryUpload}
+                  disabled={isUploadingGallery}
+                />
+              </label>
+              <button
+                type="button"
                 onClick={() => {
-                  if (newGalleryUrl) {
-                    setFormData({...formData, gallery: [...(formData.gallery || []), newGalleryUrl]});
+                  const cleaned = normalizeImageUrl(newGalleryUrl);
+                  if (cleaned) {
+                    setFormData({ ...formData, gallery: [...(formData.gallery || []), cleaned] });
                     setNewGalleryUrl('');
                   }
                 }}
-                className="bg-gray-900 text-white px-4 py-2 rounded-xl text-[10px] font-black uppercase"
+                className="bg-[#131313] text-[#FFCE00] px-4 py-2.5 rounded-xl text-[10px] font-black uppercase shrink-0"
               >
                 Add
               </button>
             </div>
+            {galleryInputIssue && (
+              <p className="text-[10px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+                {galleryInputIssue}
+              </p>
+            )}
             <div className="flex flex-wrap gap-2">
               {formData.gallery?.map((url: string, i: number) => (
                 <div key={i} className="relative w-16 h-16 rounded-xl overflow-hidden border border-gray-100 group">
-                  <img src={url} className="w-full h-full object-cover" />
-                  <button 
-                    onClick={() => setFormData({...formData, gallery: formData.gallery.filter((_: any, idx: number) => idx !== i)})}
+                  <img src={normalizeImageUrl(url)} alt={`Gallery ${i + 1}`} className="w-full h-full object-cover" />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setFormData({
+                        ...formData,
+                        gallery: formData.gallery.filter((_: any, idx: number) => idx !== i),
+                      })
+                    }
                     className="absolute inset-0 bg-red-500/80 text-white opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center"
                   >
                     <X size={14} />
@@ -323,8 +435,14 @@ const ProductModal = ({ isOpen, onClose, onSave, product, categories }: any) => 
             Cancel
           </button>
           <button 
-            onClick={() => onSave(formData)}
-            className="flex-1 bg-primary text-white py-4 rounded-2xl font-black text-xs uppercase tracking-widest shadow-xl shadow-primary/20 active:scale-95 transition-all"
+            onClick={() => {
+              onSave({
+                ...formData,
+                image: normalizeImageUrl(formData.image || ''),
+                gallery: (formData.gallery || []).map((u: string) => normalizeImageUrl(u)).filter(Boolean),
+              });
+            }}
+            className="flex-1 bg-[#FFCE00] hover:bg-[#F2C200] text-[#131313] py-4 rounded-2xl font-black text-xs uppercase tracking-widest shadow-lg active:scale-95 transition-all"
           >
             {product ? 'Update Item' : 'Add to Catalog'}
           </button>

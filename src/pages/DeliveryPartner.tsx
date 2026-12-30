@@ -24,10 +24,7 @@ interface Message {
   timestamp: any;
 }
 
-import { Map as GoogleMap, AdvancedMarker, Pin } from '@vis.gl/react-google-maps';
-import { GoogleMapsProvider } from '../components/GoogleMapsProvider';
-import { GoogleRouteRenderer } from '../components/maps/GoogleRouteRenderer';
-import { GMP_ATTRIBUTION_IDS, GOOGLE_MAPS_API_KEY, GOOGLE_MAPS_MAP_ID } from '../lib/mapsConfig';
+import { FreeLeafletMap, FreeMapMarker } from '../components/maps/FreeLeafletMap';
 import { PWAInstallButton } from '../components/PWAInstallButton';
 
 const DeliveryPartner: React.FC = () => {
@@ -634,76 +631,60 @@ const DeliveryPartner: React.FC = () => {
                     ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(order.address)}`
                     : null;
 
-                  if (originCoords && GOOGLE_MAPS_API_KEY) {
+                  if (originCoords) {
+                    const deliveryMarkers: FreeMapMarker[] = [];
+                    if (partner?.currentLocation) {
+                      deliveryMarkers.push({
+                        id: 'rider',
+                        lat: partner.currentLocation.lat,
+                        lng: partner.currentLocation.lng,
+                        type: 'rider',
+                        title: 'Your Location',
+                      });
+                    }
+                    if (order.shopLocation) {
+                      deliveryMarkers.push({
+                        id: 'shop',
+                        lat: order.shopLocation.lat,
+                        lng: order.shopLocation.lng,
+                        type: 'shop',
+                        title: `Shop: ${order.shopName || 'Store'}`,
+                      });
+                    }
+                    if (order.userLocation) {
+                      deliveryMarkers.push({
+                        id: 'customer',
+                        lat: order.userLocation.lat,
+                        lng: order.userLocation.lng,
+                        type: 'customer',
+                        title: `Customer: ${order.userName}`,
+                      });
+                    }
+
                     return (
-                      <div className="h-64 w-full rounded-2xl overflow-hidden border border-gray-100 shadow-inner z-0 relative">
-                        <GoogleMapsProvider>
-                          <GoogleMap
-                            mapId={GOOGLE_MAPS_MAP_ID}
-                            defaultCenter={{ lat: originCoords.lat, lng: originCoords.lng }}
-                            defaultZoom={14}
-                            gestureHandling="greedy"
-                            disableDefaultUI={true}
-                            zoomControl={true}
-                            internalUsageAttributionIds={GMP_ATTRIBUTION_IDS}
-                            style={{ height: '100%', width: '100%' }}
-                          >
-                            {partner?.currentLocation && (
-                              <AdvancedMarker
-                                position={{
-                                  lat: partner.currentLocation.lat,
-                                  lng: partner.currentLocation.lng,
-                                }}
-                                title="Your Location"
-                              >
-                                <Pin background="#0F172A" borderColor="#FFFFFF" glyphColor="#FFFFFF" />
-                              </AdvancedMarker>
-                            )}
-
-                            {order.shopLocation && (
-                              <AdvancedMarker
-                                position={{ lat: order.shopLocation.lat, lng: order.shopLocation.lng }}
-                                title={`Shop: ${order.shopName || 'Store'}`}
-                              >
-                                <div className="bg-primary p-1.5 rounded-full border-2 border-white shadow-lg">
-                                  <Store size={14} className="text-white" />
-                                </div>
-                              </AdvancedMarker>
-                            )}
-
-                            {order.userLocation && (
-                              <AdvancedMarker
-                                position={{ lat: order.userLocation.lat, lng: order.userLocation.lng }}
-                                title={`Customer: ${order.userName}`}
-                              >
-                                <div className="bg-blue-600 p-1.5 rounded-full border-2 border-white shadow-lg">
-                                  <MapPin size={14} className="text-white" />
-                                </div>
-                              </AdvancedMarker>
-                            )}
-
-                            {order.userLocation && (
-                              <GoogleRouteRenderer
-                                origin={{ lat: originCoords.lat, lng: originCoords.lng }}
-                                destination={{
-                                  lat: order.userLocation.lat,
-                                  lng: order.userLocation.lng,
-                                }}
-                                travelMode="DRIVING"
-                                strokeColor="#E23744"
-                                strokeWeight={5}
-                              />
-                            )}
-                          </GoogleMap>
-                        </GoogleMapsProvider>
+                      <div className="h-64 w-full rounded-2xl overflow-hidden border border-gray-200 shadow-inner z-0 relative">
+                        <FreeLeafletMap
+                          center={{ lat: originCoords.lat, lng: originCoords.lng }}
+                          zoom={14}
+                          markers={deliveryMarkers}
+                          routeOrigin={{ lat: originCoords.lat, lng: originCoords.lng }}
+                          routeDestination={
+                            order.userLocation
+                              ? { lat: order.userLocation.lat, lng: order.userLocation.lng }
+                              : null
+                          }
+                          routeColor="#131313"
+                          fitRouteBounds={true}
+                          className="w-full h-full"
+                        />
                         {customerDestUrl && (
                           <a
                             href={customerDestUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="absolute bottom-3 left-3 bg-white text-gray-900 px-3 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest shadow-xl border border-gray-100 flex items-center gap-1.5"
+                            className="absolute bottom-3 left-3 z-[400] bg-[#131313] text-[#FFCE00] px-3 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest shadow-xl flex items-center gap-1.5"
                           >
-                            <Navigation size={12} className="text-primary" /> Open Directions
+                            <Navigation size={12} /> Open Directions
                           </a>
                         )}
                       </div>
@@ -717,7 +698,7 @@ const DeliveryPartner: React.FC = () => {
                       rel="noopener noreferrer"
                       className="w-full bg-[#131313] text-[#FFCE00] py-3.5 px-4 rounded-2xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 shadow-sm active:scale-[0.98] transition-transform"
                     >
-                      <Navigation size={16} /> Open Route in Google Maps
+                      <Navigation size={16} /> Open Route in Maps
                     </a>
                   ) : null;
                 })()}

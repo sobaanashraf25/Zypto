@@ -79,120 +79,120 @@ define(['./workbox-ca84f546'], (function (workbox) { 'use strict';
    */
   workbox.precacheAndRoute([{
     "url": "zypto-logo.png",
-    "revision": "7aeca9606f55db71a426fc0508b79ba9"
+    "revision": "d3a29012ba187849405ae20033e649bb"
   }, {
     "url": "zypto-logo-dark.png",
-    "revision": "7aeca9606f55db71a426fc0508b79ba9"
+    "revision": "d3a29012ba187849405ae20033e649bb"
   }, {
     "url": "pwa-maskable-512x512.png",
-    "revision": "1e2e1fe9f49774ff05b740dce51af981"
+    "revision": "30d53e8d3585b228a611274c312de16e"
   }, {
     "url": "pwa-512x512.png",
-    "revision": "7aeca9606f55db71a426fc0508b79ba9"
+    "revision": "d3a29012ba187849405ae20033e649bb"
   }, {
     "url": "pwa-192x192.png",
-    "revision": "280e654c9eb94eeb430604f19b8125b1"
+    "revision": "1febe9b8f7008674c78c8507a100caff"
   }, {
     "url": "index.html",
-    "revision": "43260d8097f6b950510dbe6f7305b2a2"
+    "revision": "c11ab92b7fbe03be9e35be76ba396819"
   }, {
     "url": "favicon.ico",
-    "revision": "03b4cee9f65b78e6fefe6aca9b7a52c9"
+    "revision": "9a7e3768a8fd33c6fed5431590c3f85d"
   }, {
     "url": "favicon-32x32.png",
-    "revision": "f85fc22bf6d921ccd17175fe93e5c177"
+    "revision": "57905d6064a75289767d5a4837eac0bf"
   }, {
     "url": "apple-touch-icon.png",
-    "revision": "11f9969c292676f9bc34d618f75c82c1"
+    "revision": "a22317d250cb075d71b14c3fc604162e"
   }, {
-    "url": "assets/web-b0Cespvh.js",
+    "url": "assets/web-be_6ITN_.js",
     "revision": null
   }, {
-    "url": "assets/web-DwbsImH5.js",
+    "url": "assets/web-DXzIaHHC.js",
     "revision": null
   }, {
-    "url": "assets/web-Dim2Iz9T.js",
+    "url": "assets/web-Cz3PNLcq.js",
     "revision": null
   }, {
-    "url": "assets/web-CCen5RFJ.js",
+    "url": "assets/web-B8Yp-IE2.js",
     "revision": null
   }, {
-    "url": "assets/upload-Ck5GrnNc.js",
+    "url": "assets/upload-AJtplzBx.js",
     "revision": null
   }, {
-    "url": "assets/trash-2-m6YY_8gD.js",
+    "url": "assets/trash-2-fYDvFEV2.js",
     "revision": null
   }, {
-    "url": "assets/shield-Dc4ln7SS.js",
+    "url": "assets/shield-CTHizELX.js",
     "revision": null
   }, {
-    "url": "assets/send-CeeRgvj4.js",
+    "url": "assets/send-D-uQIgVv.js",
     "revision": null
   }, {
-    "url": "assets/index.esm-C-qhbuux.js",
+    "url": "assets/index.esm-BKd4vq6M.js",
     "revision": null
   }, {
-    "url": "assets/index-j_jowLv-.css",
+    "url": "assets/index-u-ocstHk.js",
     "revision": null
   }, {
-    "url": "assets/index-BBnxLH68.js",
+    "url": "assets/index-FE1ldvtH.css",
     "revision": null
   }, {
-    "url": "assets/imgbbService-B1-7BSmD.js",
+    "url": "assets/imgbbService-Blzl55IE.js",
     "revision": null
   }, {
-    "url": "assets/bell-ring-bKMqGdfR.js",
+    "url": "assets/bell-ring-5xuxyNRV.js",
     "revision": null
   }, {
-    "url": "assets/Terms-BOZQpAwh.js",
+    "url": "assets/Terms-DRvY-Hxn.js",
     "revision": null
   }, {
-    "url": "assets/Support-D_H-v3sl.js",
+    "url": "assets/Support-Bc5ue09M.js",
     "revision": null
   }, {
-    "url": "assets/ShopDashboard-XrR_Tptc.js",
+    "url": "assets/ShopDashboard-JMrKqKrv.js",
     "revision": null
   }, {
-    "url": "assets/Settings-DfGrtPg-.js",
+    "url": "assets/Settings-4d6k4wPt.js",
     "revision": null
   }, {
-    "url": "assets/Reviews-BX2GBuUM.js",
+    "url": "assets/Reviews-GkXjevnY.js",
     "revision": null
   }, {
-    "url": "assets/Notifications-Ble8I-j5.js",
+    "url": "assets/Notifications-447ehH_a.js",
     "revision": null
   }, {
-    "url": "assets/Maintenance-BGitYiAJ.js",
+    "url": "assets/Maintenance-DAT9-Ieu.js",
     "revision": null
   }, {
-    "url": "assets/InvoicePage-CC9TPzDW.js",
+    "url": "assets/InvoicePage-CiEu6LmX.js",
     "revision": null
   }, {
-    "url": "assets/Favorites-BvtdHEOz.js",
+    "url": "assets/Favorites-BbNEbwcD.js",
     "revision": null
   }, {
-    "url": "assets/DownloadAPK-CEHhxyeD.js",
+    "url": "assets/DownloadAPK-B1MgE81A.js",
     "revision": null
   }, {
-    "url": "assets/Developer-BBxRyMf-.js",
+    "url": "assets/Developer-DKAZtSMR.js",
     "revision": null
   }, {
-    "url": "assets/DeliveryPolicy-Bier6DGm.js",
+    "url": "assets/DeliveryPolicy-f_z0xK2m.js",
     "revision": null
   }, {
-    "url": "assets/DeliveryPartner-DpJUghpr.js",
+    "url": "assets/DeliveryPartner-dpKCSeM2.js",
     "revision": null
   }, {
-    "url": "assets/DeliveryLogin-BUIe5hV-.js",
+    "url": "assets/DeliveryLogin-DXiHmANP.js",
     "revision": null
   }, {
-    "url": "assets/Contact-BXjibz-B.js",
+    "url": "assets/Contact-CYBohKqW.js",
     "revision": null
   }, {
-    "url": "assets/Admin-B6zwmS0G.js",
+    "url": "assets/Admin-p27ZA1Et.js",
     "revision": null
   }, {
-    "url": "assets/About-DB5ZH1Vv.js",
+    "url": "assets/About-uqldttti.js",
     "revision": null
   }, {
     "url": "assets/aistudio/1798649942258_a33010d4.png",
@@ -202,28 +202,28 @@ define(['./workbox-ca84f546'], (function (workbox) { 'use strict';
     "revision": null
   }, {
     "url": "apple-touch-icon.png",
-    "revision": "11f9969c292676f9bc34d618f75c82c1"
+    "revision": "a22317d250cb075d71b14c3fc604162e"
   }, {
     "url": "favicon-32x32.png",
-    "revision": "f85fc22bf6d921ccd17175fe93e5c177"
+    "revision": "57905d6064a75289767d5a4837eac0bf"
   }, {
     "url": "favicon.ico",
-    "revision": "03b4cee9f65b78e6fefe6aca9b7a52c9"
+    "revision": "9a7e3768a8fd33c6fed5431590c3f85d"
   }, {
     "url": "pwa-192x192.png",
-    "revision": "280e654c9eb94eeb430604f19b8125b1"
+    "revision": "1febe9b8f7008674c78c8507a100caff"
   }, {
     "url": "pwa-512x512.png",
-    "revision": "7aeca9606f55db71a426fc0508b79ba9"
+    "revision": "d3a29012ba187849405ae20033e649bb"
   }, {
     "url": "pwa-maskable-512x512.png",
-    "revision": "1e2e1fe9f49774ff05b740dce51af981"
+    "revision": "30d53e8d3585b228a611274c312de16e"
   }, {
     "url": "zypto-logo-dark.png",
-    "revision": "7aeca9606f55db71a426fc0508b79ba9"
+    "revision": "d3a29012ba187849405ae20033e649bb"
   }, {
     "url": "zypto-logo.png",
-    "revision": "7aeca9606f55db71a426fc0508b79ba9"
+    "revision": "d3a29012ba187849405ae20033e649bb"
   }, {
     "url": "manifest.webmanifest",
     "revision": "279ef714c1f6ef612dd86ebcd01c1aca"
