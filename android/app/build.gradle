@@ -70,7 +70,11 @@ apply from: 'capacitor.build.gradle'
 try {
     def servicesJSON = file('google-services.json')
     if (servicesJSON.exists() && servicesJSON.text?.trim()) {
-        apply plugin: 'com.google.gms.google-services'
+        if (servicesJSON.text.contains("\"${envAppId}\"")) {
+            apply plugin: 'com.google.gms.google-services'
+        } else {
+            logger.warn("google-services.json does not contain a client for package '${envAppId}' — skipping google-services plugin for this build. Add '${envAppId}' in Firebase Console and re-download google-services.json to enable native Google Sign-In.")
+        }
     } else {
         logger.warn("google-services.json missing or empty — native Google Sign-In will not work until added.")
     }

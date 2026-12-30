@@ -2,6 +2,9 @@
 	"appId": "com.zypto.app",
 	"appName": "Zypto",
 	"webDir": "dist",
+	"server": {
+		"androidScheme": "https"
+	},
 	"plugins": {
 		"FirebaseAuthentication": {
 			"skipNativeAuth": false,
