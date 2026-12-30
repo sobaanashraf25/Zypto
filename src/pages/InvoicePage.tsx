@@ -105,12 +105,33 @@ const InvoicePage: React.FC = () => {
   const deliveryFee = Number(order.deliveryFee) || 0;
   const handlingFee = Number(order.handlingFee) || 0;
   const smallCartFee = Number(order.smallCartFee) || 0;
-  const proFee = Number((order as any).proFee) || 0;
+  const platformFee = Number(order.platformFee) || 0;
+  const packagingFee = Number(order.packagingFee) || 0;
+  const surgeFee = Number(order.surgeFee) || 0;
+  const rainFee = Number(order.rainFee) || 0;
+  const convenienceFee = Number(order.convenienceFee) || 0;
+  const codCharge = Number(order.codCharge) || 0;
+  const taxPercentage = Number(order.taxPercentage) || 0;
+  const taxAmount = Number(order.taxAmount) || 0;
+  const proFee = Number(order.proFee) || 0;
   const donationAmount = Number(order.donationAmount) || 0;
   const discount = Number(order.discount) || 0;
   const total = Number.isFinite(Number(order.total))
     ? Number(order.total)
-    : subtotal - discount + deliveryFee + handlingFee + smallCartFee + proFee + donationAmount;
+    : subtotal -
+      discount +
+      deliveryFee +
+      handlingFee +
+      smallCartFee +
+      platformFee +
+      packagingFee +
+      surgeFee +
+      rainFee +
+      convenienceFee +
+      codCharge +
+      taxAmount +
+      proFee +
+      donationAmount;
 
   const isCancelled = order.status === 'cancelled';
   const isPaid = !isCancelled && (order.paymentStatus === 'paid' || order.status === 'delivered');
@@ -257,6 +278,48 @@ const InvoicePage: React.FC = () => {
             <div className="flex justify-between text-text-secondary">
               <span>Small Cart Fee</span>
               <span className="font-semibold text-text-primary">₹{smallCartFee.toFixed(2)}</span>
+            </div>
+          )}
+          {platformFee > 0 && (
+            <div className="flex justify-between text-text-secondary">
+              <span>Platform Fee</span>
+              <span className="font-semibold text-text-primary">₹{platformFee.toFixed(2)}</span>
+            </div>
+          )}
+          {packagingFee > 0 && (
+            <div className="flex justify-between text-text-secondary">
+              <span>Packaging Fee</span>
+              <span className="font-semibold text-text-primary">₹{packagingFee.toFixed(2)}</span>
+            </div>
+          )}
+          {surgeFee > 0 && (
+            <div className="flex justify-between text-text-secondary">
+              <span>Surge Fee</span>
+              <span className="font-semibold text-text-primary">₹{surgeFee.toFixed(2)}</span>
+            </div>
+          )}
+          {rainFee > 0 && (
+            <div className="flex justify-between text-text-secondary">
+              <span>Rain Fee</span>
+              <span className="font-semibold text-text-primary">₹{rainFee.toFixed(2)}</span>
+            </div>
+          )}
+          {convenienceFee > 0 && (
+            <div className="flex justify-between text-text-secondary">
+              <span>Convenience Fee</span>
+              <span className="font-semibold text-text-primary">₹{convenienceFee.toFixed(2)}</span>
+            </div>
+          )}
+          {codCharge > 0 && (
+            <div className="flex justify-between text-text-secondary">
+              <span>COD Charge</span>
+              <span className="font-semibold text-text-primary">₹{codCharge.toFixed(2)}</span>
+            </div>
+          )}
+          {taxAmount > 0 && (
+            <div className="flex justify-between text-text-secondary">
+              <span>Tax {taxPercentage > 0 ? `(${taxPercentage}%)` : ''}</span>
+              <span className="font-semibold text-text-primary">₹{taxAmount.toFixed(2)}</span>
             </div>
           )}
           {proFee > 0 && (

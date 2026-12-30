@@ -195,6 +195,16 @@ export interface Order {
   deliveryFee: number;
   handlingFee: number;
   smallCartFee: number;
+  platformFee?: number;
+  packagingFee?: number;
+  surgeFee?: number;
+  rainFee?: number;
+  convenienceFee?: number;
+  codCharge?: number;
+  taxPercentage?: number;
+  taxAmount?: number;
+  proFee?: number;
+  stockRestored?: boolean;
   donationAmount?: number;
   couponCode?: string;
   shopId: string;

@@ -12,6 +12,7 @@ import FoodDetailModal from '../components/FoodDetailModal';
 import FoodCard from '../components/FoodCard';
 import PageTutorial from '../components/PageTutorial';
 import { getCardImageUrl, normalizeImageUrl } from '../lib/imageQuality';
+import { calculateOrderBill } from '../lib/pricing';
 
 const Cart: React.FC = () => {
   const { shopSettings } = useProduct();
@@ -43,34 +44,44 @@ const Cart: React.FC = () => {
   const [selectedProduct, setSelectedProduct] = useState<any | null>(null);
   const [isProAdded, setIsProAdded] = useState(false);
 
-  // Dynamic Delivery Fee & Subscription Logic
-  const hasPro = hasGoldSubscription || isProAdded;
-  const proFee = (isProAdded && !hasGoldSubscription) ? 49 : 0;
-  
-  // Dynamic Fees from shopSettings
-  const platformFee = shopSettings?.platformFee || 0;
-  const packagingFee = shopSettings?.packagingFee || 0;
-  const surgeFee = shopSettings?.surgeFee || 0;
-  const rainFee = shopSettings?.rainFee || 0;
-  const convenienceFee = shopSettings?.convenienceFee || 0;
-  
-  const deliveryFeeConfig = shopSettings?.deliveryFee ?? 15;
-  const deliveryThreshold = shopSettings?.deliveryFeeThreshold ?? 150;
-  const handlingFeeConfig = shopSettings?.handlingFee ?? 5;
-  const minOrderAmount = shopSettings?.minOrderAmount || 99;
-
-  // Delivery fee is 0 if Pro member or if subtotal is above threshold
-  const deliveryFee = (hasPro || (deliveryThreshold > 0 && subtotal >= deliveryThreshold)) ? 0 : deliveryFeeConfig; 
-  const handlingFee = handlingFeeConfig;
-  const smallCartFee = (minOrderAmount > 0 && subtotal < minOrderAmount) ? 10 : 0; // Or whatever small cart logic
-  
-  const discount = appliedCoupon 
+  // Single source of truth: every Admin-configured fee, threshold, COD charge, and tax
+  const rawDiscount = appliedCoupon
     ? appliedCoupon.discountType === 'percentage'
       ? Math.round(subtotal * (appliedCoupon.discountValue / 100))
       : appliedCoupon.discountValue
     : 0;
 
-  const total = subtotal - discount + deliveryFee + handlingFee + smallCartFee + proFee + platformFee + packagingFee + surgeFee + rainFee + convenienceFee + donationAmount;
+  const bill = calculateOrderBill({
+    subtotal,
+    discount: rawDiscount,
+    hasPro: hasGoldSubscription,
+    isProAdded,
+    donationAmount,
+    paymentMethod: 'COD',
+    shopSettings,
+  });
+
+  const {
+    discount,
+    deliveryFeeConfig,
+    deliveryThreshold,
+    deliveryFee,
+    handlingFee,
+    platformFee,
+    packagingFee,
+    surgeFee,
+    rainFee,
+    convenienceFee,
+    codCharge,
+    taxPercentage,
+    taxAmount,
+    smallCartFee,
+    proFee,
+    minOrderAmount,
+    total,
+  } = bill;
+  const hasPro = hasGoldSubscription || isProAdded;
+  const etaLabel = shopSettings?.preparationTime || '15 mins';
 
   if (cart.length === 0) {
     return (
@@ -178,7 +189,7 @@ const Cart: React.FC = () => {
               <Clock size={20} className="text-white" />
             </div>
             <div>
-              <h3 className="text-sm font-black text-gray-900 uppercase tracking-tight">Delivery in 15 mins</h3>
+              <h3 className="text-sm font-black text-gray-900 uppercase tracking-tight">Delivery in {etaLabel}</h3>
               <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-0.5">Shipment 1 of 1</p>
             </div>
           </div>
@@ -186,20 +197,20 @@ const Cart: React.FC = () => {
         </div>
 
         {/* Free Delivery Banner */}
-        {!hasPro && subtotal < 150 && (
+        {!hasPro && deliveryThreshold > 0 && subtotal < deliveryThreshold && (
           <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-[2rem] p-5 border border-blue-100 shadow-sm relative overflow-hidden">
             <div className="absolute -right-4 -top-4 w-24 h-24 bg-blue-500/10 rounded-full blur-xl" />
-            <div className="flex items-start gap-4 position-relative z-10">
+            <div className="flex items-start gap-4 relative z-10">
                <div className="bg-white p-2.5 rounded-2xl shadow-sm border border-blue-100">
                  <Truck size={24} className="text-blue-600" />
                </div>
                <div className="flex flex-col flex-1">
                  <h3 className="text-sm font-black text-gray-900 uppercase tracking-tight leading-none mb-1">Unlock Free Delivery</h3>
                  <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest mt-0.5">
-                   Add items worth <span className="text-blue-600">₹{150 - subtotal}</span> more
+                   Add items worth <span className="text-blue-600">₹{Math.ceil(deliveryThreshold - subtotal)}</span> more
                  </p>
                  <div className="w-full bg-blue-100 h-1.5 rounded-full mt-3 overflow-hidden">
-                    <div className="bg-blue-600 h-full rounded-full transition-all duration-500" style={{ width: `${Math.min(100, (subtotal / 150) * 100)}%` }} />
+                    <div className="bg-blue-600 h-full rounded-full transition-all duration-500" style={{ width: `${Math.min(100, (subtotal / deliveryThreshold) * 100)}%` }} />
                  </div>
                </div>
             </div>
@@ -375,38 +386,90 @@ const Cart: React.FC = () => {
             </div>
             {deliveryFee === 0 ? (
               <div className="flex items-center gap-2">
-                <span className="text-text-muted line-through text-[10px]">₹15</span>
-                <span className="text-blue-600 font-black bg-blue-50 px-2 py-0.5 rounded text-[10px] uppercase tracking-widest">FREE</span>
+                {deliveryFeeConfig > 0 && (
+                  <span className="text-text-muted line-through text-[10px]">₹{deliveryFeeConfig}</span>
+                )}
+                <span className="text-[#0C831F] font-black bg-emerald-50 px-2 py-0.5 rounded text-[10px] uppercase tracking-widest">FREE</span>
               </div>
             ) : (
-              <span>₹{deliveryFee}</span>
+              <span className="tabular-nums">₹{deliveryFee}</span>
             )}
           </div>
-          <div className="flex justify-between text-xs">
-            <span className="text-text-muted">Handling charge</span>
-            <span>₹{handlingFee}</span>
-          </div>
+          {handlingFee > 0 && (
+            <div className="flex justify-between text-xs">
+              <span className="text-text-muted">Handling charge</span>
+              <span className="tabular-nums">₹{handlingFee}</span>
+            </div>
+          )}
+          {platformFee > 0 && (
+            <div className="flex justify-between text-xs">
+              <span className="text-text-muted">Platform fee</span>
+              <span className="tabular-nums">₹{platformFee}</span>
+            </div>
+          )}
+          {packagingFee > 0 && (
+            <div className="flex justify-between text-xs">
+              <span className="text-text-muted">Packaging charge</span>
+              <span className="tabular-nums">₹{packagingFee}</span>
+            </div>
+          )}
+          {surgeFee > 0 && (
+            <div className="flex justify-between text-xs">
+              <span className="text-text-muted">Surge fee</span>
+              <span className="tabular-nums">₹{surgeFee}</span>
+            </div>
+          )}
+          {rainFee > 0 && (
+            <div className="flex justify-between text-xs">
+              <span className="text-text-muted">Rain fee</span>
+              <span className="tabular-nums">₹{rainFee}</span>
+            </div>
+          )}
+          {convenienceFee > 0 && (
+            <div className="flex justify-between text-xs">
+              <span className="text-text-muted">Convenience fee</span>
+              <span className="tabular-nums">₹{convenienceFee}</span>
+            </div>
+          )}
+          {codCharge > 0 && (
+            <div className="flex justify-between text-xs">
+              <span className="text-text-muted">Cash on delivery fee</span>
+              <span className="tabular-nums">₹{codCharge}</span>
+            </div>
+          )}
+          {taxAmount > 0 && (
+            <div className="flex justify-between text-xs">
+              <span className="text-text-muted">Taxes ({taxPercentage}%)</span>
+              <span className="tabular-nums">₹{taxAmount.toFixed(2)}</span>
+            </div>
+          )}
           {smallCartFee > 0 && (
             <div className="flex justify-between text-xs">
               <span className="text-text-muted">Small cart fee</span>
-              <span>₹{smallCartFee}</span>
+              <span className="tabular-nums">₹{smallCartFee}</span>
             </div>
           )}
           {proFee > 0 && (
             <div className="flex justify-between text-xs">
               <span className="text-amber-600 font-bold flex items-center gap-1"><Zap size={10} className="fill-current" /> Zypto Pro (1 Month)</span>
-              <span className="font-bold text-amber-600">₹{proFee}</span>
+              <span className="font-bold text-amber-600 tabular-nums">₹{proFee}</span>
             </div>
           )}
           {donationAmount > 0 && (
             <div className="flex justify-between text-xs">
-              <span className="text-pink-600 font-bold flex items-center gap-1">💖 App Donation</span>
-              <span className="font-bold text-pink-600">₹{donationAmount}</span>
+              <span className="text-pink-600 font-bold flex items-center gap-1">App Donation</span>
+              <span className="font-bold text-pink-600 tabular-nums">₹{donationAmount}</span>
+            </div>
+          )}
+          {discount > 0 && (
+            <div className="flex justify-between text-xs text-[#0C831F] font-semibold">
+              <span>Coupon discount</span>
+              <span className="tabular-nums">-₹{discount}</span>
             </div>
           )}
           <div className="flex justify-between text-sm font-bold pt-2 border-t border-border-subtle">
             <span>Bill total</span>
-            <span>₹{total}</span>
+            <span className="tabular-nums">₹{total}</span>
           </div>
         </div>
 
@@ -441,7 +504,7 @@ const Cart: React.FC = () => {
                 return;
               }
               navigate('/checkout', { 
-                state: { subtotal, discount, deliveryFee, handlingFee, smallCartFee, proFee, platformFee, packagingFee, surgeFee, rainFee, convenienceFee, isProAdded, distance, donationAmount, total } 
+                state: { subtotal, discount, deliveryFee, handlingFee, smallCartFee, proFee, platformFee, packagingFee, surgeFee, rainFee, convenienceFee, codCharge, taxPercentage, taxAmount, isProAdded, distance, donationAmount, total } 
               });
             }}
             className={cn(

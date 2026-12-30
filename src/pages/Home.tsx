@@ -6,7 +6,7 @@ import { useAppContext } from '../context/AppContext';
 import FoodCard from '../components/FoodCard';
 import { cn } from '../lib/utils';
 import { filterItemsByNearbyShops, getNearbyShops } from '../lib/shops';
-import { getCardImageUrl, normalizeImageUrl } from '../lib/imageQuality';
+import { getCardImageUrl, getZoomImageUrl, normalizeImageUrl } from '../lib/imageQuality';
 
 const FALLBACK_CAT_IMG =
   'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=480&q=85';
@@ -118,7 +118,7 @@ const Home: React.FC = () => {
             transition={{ duration: 0.2, ease: 'easeOut' }}
             className="px-4 pt-3 space-y-6"
           >
-            {/* Clickable Admin Banners */}
+            {/* First-Screen Ultra-Sharp Hero Banner — shown ONLY when Admin uploads active banner(s); text renders inside the banner itself */}
             {activeBanners.length > 0 && (
               <div className="space-y-2">
                 <div
@@ -130,17 +130,21 @@ const Home: React.FC = () => {
                     const rawLink = typeof banner.link === 'string' ? banner.link.trim() : '';
                     const isInternal = rawLink.startsWith('/');
                     const isExternal = /^https?:\/\//i.test(rawLink);
-                    const hasText = Boolean(banner.title || banner.subtitle);
-                    const bannerImg = getCardImageUrl(normalizeImageUrl(banner.image)) || banner.image;
+                    const showOverlayText =
+                      banner.type !== 'gif' && Boolean(banner.title || banner.subtitle);
+                    const bannerImg =
+                      getZoomImageUrl(normalizeImageUrl(banner.image)) || banner.image;
                     const cardClass = cn(
-                      'relative block shrink-0 w-full snap-center rounded-2xl overflow-hidden border border-[#EAECEF] shadow-sm aspect-[21/9] bg-[#F3F7FA]',
-                      (isInternal || isExternal) && 'cursor-pointer active:scale-[0.99] transition-transform'
+                      'relative block shrink-0 w-full snap-center rounded-2xl overflow-hidden border border-[#EAECEF] shadow-sm aspect-[16/8] bg-[#111827]',
+                      (isInternal || isExternal) &&
+                        'cursor-pointer active:scale-[0.99] transition-transform'
                     );
                     const inner = (
                       <>
                         <img
                           src={bannerImg}
-                          alt={banner.title || 'Offer'}
+                          alt={banner.title || 'Featured Offer'}
+                          decoding="async"
                           className="w-full h-full object-cover"
                           referrerPolicy="no-referrer"
                           onError={(e) => {
@@ -152,15 +156,15 @@ const Home: React.FC = () => {
                             }
                           }}
                         />
-                        {hasText && (
-                          <div className="absolute inset-0 bg-gradient-to-r from-black/70 via-black/30 to-transparent flex flex-col justify-end p-4 text-left">
+                        {showOverlayText && (
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/35 to-black/10 flex flex-col justify-end p-4 text-left">
                             {banner.title && (
-                              <p className="text-white text-base font-extrabold leading-tight max-w-[78%] line-clamp-2">
+                              <h2 className="text-white text-xl font-extrabold leading-tight tracking-tight drop-shadow-sm line-clamp-2 max-w-[90%]">
                                 {banner.title}
-                              </p>
+                              </h2>
                             )}
                             {banner.subtitle && (
-                              <p className="text-white/85 text-[11px] font-medium mt-0.5 max-w-[78%] line-clamp-1">
+                              <p className="text-white/90 text-xs font-medium mt-1 drop-shadow-sm line-clamp-2 max-w-[90%]">
                                 {banner.subtitle}
                               </p>
                             )}
@@ -244,18 +248,14 @@ const Home: React.FC = () => {
                   </button>
                 </div>
                 <div className="grid grid-cols-4 gap-x-2.5 gap-y-4">
-                  {dbCategories.slice(0, 12).map((cat: any, idx: number) => {
+                  {dbCategories.slice(0, 12).map((cat: any) => {
                     const catImg = getCardImageUrl(normalizeImageUrl(cat.image)) || FALLBACK_CAT_IMG;
                     return (
-                      <motion.button
+                      <button
                         key={cat.id}
                         type="button"
-                        initial={{ opacity: 0, y: 8 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.2, delay: Math.min(idx * 0.02, 0.16) }}
-                        whileTap={{ scale: 0.94 }}
                         onClick={() => openCategory(cat.id)}
-                        className="flex flex-col items-center gap-1.5 group"
+                        className="flex flex-col items-center gap-1.5 group active:scale-95 transition-transform"
                       >
                         <div className="w-full aspect-square rounded-2xl bg-[#EEF4F8] p-2 overflow-hidden flex items-center justify-center">
                           <img
@@ -277,7 +277,7 @@ const Home: React.FC = () => {
                         <span className="text-[11px] font-semibold text-[#1F1F1F] text-center leading-tight line-clamp-2 min-h-[2.4em]">
                           {cat.name}
                         </span>
-                      </motion.button>
+                      </button>
                     );
                   })}
                 </div>
@@ -458,145 +458,94 @@ const Home: React.FC = () => {
               </button>
             </div>
 
-            {/* Split Pane: Left Rail + Right 2-Column Product Grid */}
+            {/* Split Pane: Left Sub-Category Rail (only when category has sub-categories) + Right 2-Column Product Grid */}
             <div className="flex flex-1 min-h-0">
-              {/* Left Vertical Thumbnail Rail */}
-              <aside className="w-[84px] shrink-0 bg-[#F7F9FB] border-r border-[#EAECEF] overflow-y-auto hide-scrollbar py-2">
-                {categorySubCats.length > 0 ? (
-                  <>
-                    {/* "All" item in selected category */}
-                    <button
-                      type="button"
-                      onClick={() => setSelectedSubCategory(null)}
+              {categorySubCats.length > 0 && (
+                <aside className="w-[84px] shrink-0 bg-[#F7F9FB] border-r border-[#EAECEF] overflow-y-auto hide-scrollbar py-2">
+                  {/* "All" item in selected category */}
+                  <button
+                    type="button"
+                    onClick={() => setSelectedSubCategory(null)}
+                    className={cn(
+                      'w-full px-1.5 py-2.5 flex flex-col items-center gap-1 relative transition-colors',
+                      !selectedSubCategory ? 'bg-white' : 'hover:bg-white/60'
+                    )}
+                  >
+                    {!selectedSubCategory && (
+                      <span className="absolute right-0 top-2 bottom-2 w-[3.5px] rounded-l-full bg-[#0C831F]" />
+                    )}
+                    <div
                       className={cn(
-                        'w-full px-1.5 py-2.5 flex flex-col items-center gap-1 relative transition-colors',
-                        !selectedSubCategory ? 'bg-white' : 'hover:bg-white/60'
+                        'w-12 h-12 rounded-xl p-1 flex items-center justify-center overflow-hidden transition-all',
+                        !selectedSubCategory ? 'bg-[#E9F7EC] ring-1 ring-[#0C831F]/30' : 'bg-[#EEF2F6]'
                       )}
                     >
-                      {!selectedSubCategory && (
-                        <span className="absolute right-0 top-2 bottom-2 w-[3.5px] rounded-l-full bg-[#0C831F]" />
+                      <img
+                        src={getCardImageUrl(normalizeImageUrl(activeCategory?.image)) || FALLBACK_CAT_IMG}
+                        alt="All"
+                        className="w-full h-full object-contain rounded-lg"
+                        referrerPolicy="no-referrer"
+                        onError={(e) => {
+                          if (e.currentTarget.src !== FALLBACK_CAT_IMG) e.currentTarget.src = FALLBACK_CAT_IMG;
+                        }}
+                      />
+                    </div>
+                    <span
+                      className={cn(
+                        'text-[10.5px] leading-tight text-center line-clamp-2',
+                        !selectedSubCategory ? 'font-extrabold text-[#1F1F1F]' : 'font-medium text-[#4B5563]'
                       )}
-                      <div
-                        className={cn(
-                          'w-12 h-12 rounded-xl p-1 flex items-center justify-center overflow-hidden transition-all',
-                          !selectedSubCategory ? 'bg-[#E9F7EC] ring-1 ring-[#0C831F]/30' : 'bg-[#EEF2F6]'
-                        )}
-                      >
-                        <img
-                          src={getCardImageUrl(normalizeImageUrl(activeCategory?.image)) || FALLBACK_CAT_IMG}
-                          alt="All"
-                          className="w-full h-full object-contain rounded-lg"
-                          referrerPolicy="no-referrer"
-                          onError={(e) => {
-                            if (e.currentTarget.src !== FALLBACK_CAT_IMG) e.currentTarget.src = FALLBACK_CAT_IMG;
-                          }}
-                        />
-                      </div>
-                      <span
-                        className={cn(
-                          'text-[10.5px] leading-tight text-center line-clamp-2',
-                          !selectedSubCategory ? 'font-extrabold text-[#1F1F1F]' : 'font-medium text-[#4B5563]'
-                        )}
-                      >
-                        {isHindi ? 'सभी' : 'All'}
-                      </span>
-                    </button>
+                    >
+                      {isHindi ? 'सभी' : 'All'}
+                    </span>
+                  </button>
 
-                    {/* Sub-Categories */}
-                    {categorySubCats.map((sub: any) => {
-                      const active = selectedSubCategory === sub.id;
-                      const subImg = getCardImageUrl(normalizeImageUrl(sub.image || activeCategory?.image)) || FALLBACK_CAT_IMG;
-                      return (
-                        <button
-                          key={sub.id}
-                          type="button"
-                          onClick={() => setSelectedSubCategory(sub.id)}
+                  {/* Sub-Categories */}
+                  {categorySubCats.map((sub: any) => {
+                    const active = selectedSubCategory === sub.id;
+                    const subImg = getCardImageUrl(normalizeImageUrl(sub.image || activeCategory?.image)) || FALLBACK_CAT_IMG;
+                    return (
+                      <button
+                        key={sub.id}
+                        type="button"
+                        onClick={() => setSelectedSubCategory(sub.id)}
+                        className={cn(
+                          'w-full px-1.5 py-2.5 flex flex-col items-center gap-1 relative transition-colors',
+                          active ? 'bg-white' : 'hover:bg-white/60'
+                        )}
+                      >
+                        {active && (
+                          <span className="absolute right-0 top-2 bottom-2 w-[3.5px] rounded-l-full bg-[#0C831F]" />
+                        )}
+                        <div
                           className={cn(
-                            'w-full px-1.5 py-2.5 flex flex-col items-center gap-1 relative transition-colors',
-                            active ? 'bg-white' : 'hover:bg-white/60'
+                            'w-12 h-12 rounded-xl p-1 flex items-center justify-center overflow-hidden transition-all',
+                            active ? 'bg-[#E9F7EC] ring-1 ring-[#0C831F]/30' : 'bg-[#EEF2F6]'
                           )}
                         >
-                          {active && (
-                            <span className="absolute right-0 top-2 bottom-2 w-[3.5px] rounded-l-full bg-[#0C831F]" />
+                          <img
+                            src={subImg}
+                            alt={sub.name}
+                            className="w-full h-full object-contain rounded-lg"
+                            referrerPolicy="no-referrer"
+                            onError={(e) => {
+                              if (e.currentTarget.src !== FALLBACK_CAT_IMG) e.currentTarget.src = FALLBACK_CAT_IMG;
+                            }}
+                          />
+                        </div>
+                        <span
+                          className={cn(
+                            'text-[10.5px] leading-tight text-center line-clamp-2',
+                            active ? 'font-extrabold text-[#1F1F1F]' : 'font-medium text-[#4B5563]'
                           )}
-                          <div
-                            className={cn(
-                              'w-12 h-12 rounded-xl p-1 flex items-center justify-center overflow-hidden transition-all',
-                              active ? 'bg-[#E9F7EC] ring-1 ring-[#0C831F]/30' : 'bg-[#EEF2F6]'
-                            )}
-                          >
-                            <img
-                              src={subImg}
-                              alt={sub.name}
-                              className="w-full h-full object-contain rounded-lg"
-                              referrerPolicy="no-referrer"
-                              onError={(e) => {
-                                if (e.currentTarget.src !== FALLBACK_CAT_IMG) e.currentTarget.src = FALLBACK_CAT_IMG;
-                              }}
-                            />
-                          </div>
-                          <span
-                            className={cn(
-                              'text-[10.5px] leading-tight text-center line-clamp-2',
-                              active ? 'font-extrabold text-[#1F1F1F]' : 'font-medium text-[#4B5563]'
-                            )}
-                          >
-                            {sub.name}
-                          </span>
-                        </button>
-                      );
-                    })}
-
-                    <div className="my-2 mx-2.5 border-t border-[#E5E7EB]" />
-                  </>
-                ) : null}
-
-                {/* Sibling Categories for quick switching */}
-                {(dbCategories || []).map((cat: any) => {
-                  if (categorySubCats.length > 0 && cat.id === selectedCategory) return null;
-                  const active = selectedCategory === cat.id && !selectedSubCategory;
-                  const catImg = getCardImageUrl(normalizeImageUrl(cat.image)) || FALLBACK_CAT_IMG;
-                  return (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      onClick={() => openCategory(cat.id)}
-                      className={cn(
-                        'w-full px-1.5 py-2.5 flex flex-col items-center gap-1 relative transition-colors',
-                        active ? 'bg-white' : 'hover:bg-white/60'
-                      )}
-                    >
-                      {active && (
-                        <span className="absolute right-0 top-2 bottom-2 w-[3.5px] rounded-l-full bg-[#0C831F]" />
-                      )}
-                      <div
-                        className={cn(
-                          'w-12 h-12 rounded-xl p-1 flex items-center justify-center overflow-hidden transition-all',
-                          active ? 'bg-[#E9F7EC] ring-1 ring-[#0C831F]/30' : 'bg-[#EEF2F6]'
-                        )}
-                      >
-                        <img
-                          src={catImg}
-                          alt={cat.name}
-                          className="w-full h-full object-contain rounded-lg"
-                          referrerPolicy="no-referrer"
-                          onError={(e) => {
-                            if (e.currentTarget.src !== FALLBACK_CAT_IMG) e.currentTarget.src = FALLBACK_CAT_IMG;
-                          }}
-                        />
-                      </div>
-                      <span
-                        className={cn(
-                          'text-[10.5px] leading-tight text-center line-clamp-2',
-                          active ? 'font-extrabold text-[#1F1F1F]' : 'font-medium text-[#4B5563]'
-                        )}
-                      >
-                        {cat.name}
-                      </span>
-                    </button>
-                  );
-                })}
-              </aside>
+                        >
+                          {sub.name}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </aside>
+              )}
 
               {/* Right 2-Column Product Grid */}
               <div className="flex-1 min-w-0 p-2.5 bg-white">

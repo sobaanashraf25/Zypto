@@ -210,7 +210,10 @@ export const ProductProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const updateStock = async (productId: string, newStock: number) => {
     try {
-      await updateDoc(doc(db, 'foodItems', productId), { stock: newStock });
+      await updateDoc(doc(db, 'foodItems', productId), {
+        stock: Math.max(0, newStock),
+        available: newStock > 0,
+      });
     } catch (error) {
        handleFirestoreError(error, OperationType.WRITE, `foodItems/${productId}`);
     }

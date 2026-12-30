@@ -88,7 +88,7 @@ define(['./workbox-ca84f546'], (function (workbox) { 'use strict';
     "revision": "43d2a31058d0f5e2e890293ff90d955a"
   }, {
     "url": "index.html",
-    "revision": "2767f9982a3f914ced0a856f75311127"
+    "revision": "df00ba800066d9939c25889d91f0a0b0"
   }, {
     "url": "icon.svg",
     "revision": "4a0c7f3ddb61e6ef06dcac3b15839911"
@@ -102,94 +102,94 @@ define(['./workbox-ca84f546'], (function (workbox) { 'use strict';
     "url": "apple-touch-icon.png",
     "revision": "434a8be661f9032af85126cd9e5c419b"
   }, {
-    "url": "assets/web-weMzX3Xl.js",
+    "url": "assets/web-ynkDdHTI.js",
     "revision": null
   }, {
-    "url": "assets/web-Km9iP6_-.js",
+    "url": "assets/web-ZFMUu3hG.js",
     "revision": null
   }, {
-    "url": "assets/web-Cpx9Oyfc.js",
+    "url": "assets/web-LfEzuZQU.js",
     "revision": null
   }, {
-    "url": "assets/web-CHhUjszg.js",
+    "url": "assets/web-ByjUgFfa.js",
     "revision": null
   }, {
-    "url": "assets/upload-BCnIgMgt.js",
+    "url": "assets/upload-CHl7qZZf.js",
     "revision": null
   }, {
-    "url": "assets/trash-2-Dy91KTH9.js",
+    "url": "assets/trash-2-foLTUT10.js",
     "revision": null
   }, {
-    "url": "assets/shield-Bl4H0joC.js",
+    "url": "assets/shield-JM3iwSuu.js",
     "revision": null
   }, {
-    "url": "assets/send-5OLZSbLX.js",
+    "url": "assets/send-CMKpoqOR.js",
     "revision": null
   }, {
-    "url": "assets/index.esm-A1VmnBon.js",
+    "url": "assets/index.esm-B5NbcIFK.js",
     "revision": null
   }, {
-    "url": "assets/index-aKnRc1Sf.js",
+    "url": "assets/index-CtdaOxhD.css",
     "revision": null
   }, {
-    "url": "assets/index-CO9PLLzL.css",
+    "url": "assets/index-BId_8PPA.js",
     "revision": null
   }, {
-    "url": "assets/imgbbService-EWh-1PIP.js",
+    "url": "assets/imgbbService-Bi1lF6p6.js",
     "revision": null
   }, {
-    "url": "assets/bell-ring-BOLmw3Qt.js",
+    "url": "assets/bell-ring-CKDXCHjA.js",
     "revision": null
   }, {
-    "url": "assets/Terms-JMKBrTov.js",
+    "url": "assets/Terms-BCD4kdTQ.js",
     "revision": null
   }, {
-    "url": "assets/Support-DEUECPts.js",
+    "url": "assets/Support-CGENqq59.js",
     "revision": null
   }, {
-    "url": "assets/ShopDashboard-BeW3vBvi.js",
+    "url": "assets/ShopDashboard-DFY_I4fY.js",
     "revision": null
   }, {
-    "url": "assets/Settings-BDmB1kdx.js",
+    "url": "assets/Settings-CLzLwNXe.js",
     "revision": null
   }, {
-    "url": "assets/Reviews-CIZ7Ijy7.js",
+    "url": "assets/Reviews-B8khZ0NT.js",
     "revision": null
   }, {
-    "url": "assets/Notifications-gQLhE67x.js",
+    "url": "assets/Notifications-4Z590H9n.js",
     "revision": null
   }, {
-    "url": "assets/Maintenance-BMdi2dN3.js",
+    "url": "assets/Maintenance-DcYzEc19.js",
     "revision": null
   }, {
-    "url": "assets/InvoicePage-DXK2juPg.js",
+    "url": "assets/InvoicePage-DtjIeahj.js",
     "revision": null
   }, {
-    "url": "assets/Favorites-0w9tfI0x.js",
+    "url": "assets/Favorites-CbhDnHed.js",
     "revision": null
   }, {
-    "url": "assets/DownloadAPK-Db-2x063.js",
+    "url": "assets/DownloadAPK-I18pyu15.js",
     "revision": null
   }, {
-    "url": "assets/Developer-DaVaePRM.js",
+    "url": "assets/Developer-m_pkQ90W.js",
     "revision": null
   }, {
-    "url": "assets/DeliveryPolicy-BvD3c8FQ.js",
+    "url": "assets/DeliveryPolicy-CrrxkksP.js",
     "revision": null
   }, {
-    "url": "assets/DeliveryPartner-QhSFFlMW.js",
+    "url": "assets/DeliveryPartner-CjnMWew5.js",
     "revision": null
   }, {
-    "url": "assets/DeliveryLogin-CQXzXyEr.js",
+    "url": "assets/DeliveryLogin-ByTjbZkO.js",
     "revision": null
   }, {
-    "url": "assets/Contact-eyYwr_qy.js",
+    "url": "assets/Contact-BzYVQY4X.js",
     "revision": null
   }, {
-    "url": "assets/Admin-BjtPMVmi.js",
+    "url": "assets/Admin-CQt-1l54.js",
     "revision": null
   }, {
-    "url": "assets/About-G5d1FKuA.js",
+    "url": "assets/About-e9uoRWE8.js",
     "revision": null
   }, {
     "url": "apple-touch-icon.png",

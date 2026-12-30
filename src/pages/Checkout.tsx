@@ -21,6 +21,8 @@ import { Order } from '../types';
 import { getApiBaseUrl, getCloudFunctionsUrl } from '../config';
 import ScratchCard from '../components/ScratchCard';
 import { LocationPickerModal } from '../components/maps/LocationPickerModal';
+import { reserveStockForCart, releaseReservedStock, ReservedItem } from '../lib/inventory';
+import { calculateOrderBill } from '../lib/pricing';
 
 const Checkout: React.FC = () => {
   const { cart, profile, clearCart, userLocation, shops, shopSettings, addCoupon, hasGoldSubscription, buySubscription, user } = useAppContext();
@@ -58,48 +60,53 @@ const Checkout: React.FC = () => {
   const [rewardCode, setRewardCode] = useState('');
   const [isRewardScratched, setIsRewardScratched] = useState(false);
 
-  const subtotal = checkoutData.subtotal ?? cart.reduce((acc, item) => {
+  // Always recalculate subtotal & fees from live cart + live Admin shopSettings
+  // so refreshing /checkout or tampering with navigation state cannot bypass fees.
+  const subtotal = cart.reduce((acc, item) => {
     const basePrice = item.selectedVariant ? item.selectedVariant.price : item.price;
     const extrasPrice = (item.selectedExtras || []).reduce((s, e) => s + e.price, 0);
     return acc + (basePrice + extrasPrice) * item.quantity;
   }, 0);
   const discount = checkoutData.discount ?? 0;
-  const deliveryFee = checkoutData.deliveryFee ?? 15;
-  const handlingFee = checkoutData.handlingFee ?? 5;
-  const smallCartFee = checkoutData.smallCartFee ?? 0;
-  const proFee = checkoutData.proFee ?? 0;
-  const isProAdded = checkoutData.isProAdded ?? false;
-  const total = checkoutData.total ?? (subtotal - discount + deliveryFee + handlingFee + smallCartFee + proFee);
+  const isProAdded = Boolean(checkoutData.isProAdded);
   const couponCode = checkoutData.couponCode || null;
   const couponId = checkoutData.couponId || null;
   const distance = checkoutData.distance || 1;
+  const donationAmount = Math.max(0, Number(checkoutData.donationAmount) || 0);
 
-  const platformFee = checkoutData.platformFee ?? 0;
-  const packagingFee = checkoutData.packagingFee ?? 0;
-  const surgeFee = checkoutData.surgeFee ?? 0;
-  const rainFee = checkoutData.rainFee ?? 0;
-  const convenienceFee = checkoutData.convenienceFee ?? 0;
-  const donationAmount = checkoutData.donationAmount ?? 0;
-  
-  // Calculate display total directly if coupon applies
-  const finalDiscount = appliedCoupon 
+  const rawDiscount = appliedCoupon
     ? appliedCoupon.discountType === 'percentage'
       ? Math.round(subtotal * (appliedCoupon.discountValue / 100))
       : appliedCoupon.discountValue
     : discount;
 
-  const finalTotal = subtotal 
-    - finalDiscount 
-    + deliveryFee 
-    + handlingFee 
-    + smallCartFee 
-    + proFee 
-    + platformFee 
-    + packagingFee 
-    + surgeFee 
-    + rainFee 
-    + convenienceFee
-    + donationAmount;
+  const bill = calculateOrderBill({
+    subtotal,
+    discount: rawDiscount,
+    hasPro: hasGoldSubscription,
+    isProAdded,
+    donationAmount,
+    paymentMethod,
+    shopSettings,
+  });
+
+  const {
+    discount: finalDiscount,
+    deliveryFee,
+    handlingFee,
+    smallCartFee,
+    proFee,
+    platformFee,
+    packagingFee,
+    surgeFee,
+    rainFee,
+    convenienceFee,
+    codCharge,
+    taxPercentage,
+    taxAmount,
+    total: finalTotal,
+  } = bill;
+  const total = finalTotal;
 
   const applyCoupon = async () => {
     if (!couponInput.trim()) return;
@@ -122,13 +129,16 @@ const Checkout: React.FC = () => {
         return;
       }
 
-      if (couponData.expiryDate && new Date(couponData.expiryDate) < new Date()) {
-        toast.error('Coupon has expired');
-        setIsApplying(false);
-        return;
+      if (couponData.expiryDate) {
+        const expDate = new Date(`${couponData.expiryDate}T23:59:59.999`);
+        if (Number.isFinite(expDate.getTime()) && expDate < new Date()) {
+          toast.error('Coupon has expired');
+          setIsApplying(false);
+          return;
+        }
       }
 
-      if (couponData.usedCount >= couponData.maxUsage) {
+      if (couponData.maxUsage > 0 && (couponData.usedCount || 0) >= couponData.maxUsage) {
         toast.error('Coupon usage limit reached');
         setIsApplying(false);
         return;
@@ -140,7 +150,10 @@ const Checkout: React.FC = () => {
         return;
       }
 
-      if (profile?.usedCoupons?.includes(couponData.code)) {
+      const alreadyUsed =
+        profile?.usedCoupons?.includes(couponData.code) ||
+        (Array.isArray(couponData.usedBy) && profile?.uid && couponData.usedBy.includes(profile.uid));
+      if (alreadyUsed) {
         toast.error('You have already used this coupon');
         setIsApplying(false);
         return;
@@ -169,10 +182,15 @@ const Checkout: React.FC = () => {
     }
 
     setIsPlacing(true);
+    let reservedItems: ReservedItem[] = [];
+    const createdOrders: Order[] = [];
     try {
       if (cart.length === 0) throw new Error('Cart is empty');
       if (!address || !address.trim()) throw new Error('Delivery address is required');
       if (!phone || !phone.trim()) throw new Error('Phone number is required');
+
+      // Atomically verify & reserve live stock across all shops before placing orders
+      reservedItems = await reserveStockForCart(cart);
 
       const userPos = selectedCoords || userLocation || profile?.userLocation || ZYPTO_STORE_COORDS;
 
@@ -185,8 +203,6 @@ const Checkout: React.FC = () => {
       }, {});
 
       const shopIds = Object.keys(itemsByShop);
-
-      const createdOrders = [];
       const shopLogo = shopSettings?.logoImage || '';
 
       // Create a separate order per shop
@@ -232,10 +248,31 @@ const Checkout: React.FC = () => {
         const sSurgeFee = i === 0 ? Number(surgeFee) || 0 : 0;
         const sRainFee = i === 0 ? Number(rainFee) || 0 : 0;
         const sConvenienceFee = i === 0 ? Number(convenienceFee) || 0 : 0;
-        const sDiscount = i === 0 ? Number(finalDiscount) || 0 : 0;
+        const sCodCharge = i === 0 ? Number(codCharge) || 0 : 0;
+        const sTaxAmount = i === 0 ? Number(taxAmount) || 0 : 0;
+        const sDiscount = i === 0 ? Math.min(Number(finalDiscount) || 0, shopSubtotal) : 0;
         const sDonationAmount = i === 0 ? Number(donationAmount) || 0 : 0;
 
-        const sTotal = shopSubtotal - sDiscount + sDeliveryFee + sHandlingFee + sSmallCartFee + sProFee + sPlatformFee + sPackagingFee + sSurgeFee + sRainFee + sConvenienceFee + sDonationAmount;
+        const sTotal = Math.max(
+          0,
+          Math.round(
+            (shopSubtotal -
+              sDiscount +
+              sDeliveryFee +
+              sHandlingFee +
+              sSmallCartFee +
+              sProFee +
+              sPlatformFee +
+              sPackagingFee +
+              sSurgeFee +
+              sRainFee +
+              sConvenienceFee +
+              sCodCharge +
+              sTaxAmount +
+              sDonationAmount) *
+              100
+          ) / 100
+        );
 
         // Collect admin emails (include master adminEmail from settings if configured)
         const adminsSnap = await getDocs(query(collection(db, 'users'), where('role', '==', 'admin')));
@@ -286,6 +323,14 @@ const Checkout: React.FC = () => {
           deliveryFee: sDeliveryFee,
           handlingFee: sHandlingFee,
           smallCartFee: sSmallCartFee,
+          platformFee: sPlatformFee,
+          packagingFee: sPackagingFee,
+          surgeFee: sSurgeFee,
+          rainFee: sRainFee,
+          convenienceFee: sConvenienceFee,
+          codCharge: sCodCharge,
+          taxPercentage: i === 0 ? taxPercentage : 0,
+          taxAmount: sTaxAmount,
           proFee: sProFee,
           status: 'pending',
           paymentMethod: 'COD',
@@ -317,27 +362,21 @@ const Checkout: React.FC = () => {
 
       setOrderId(createdOrders[0].id);
 
-      // Decrement stock for each item and check for low stock
-      for (const item of cart) {
-        if (item.id && item.id !== 'zypto-gold-sub') {
-          const productRef = doc(db, 'foodItems', item.id);
-          try {
-            await updateDoc(productRef, {
-              stock: increment(-item.quantity)
-            });
-            if (item.stock && (item.stock - item.quantity) <= 5) {
-               await addDoc(collection(db, 'notifications'), {
-                  title: 'Low Stock Alert',
-                  body: `${item.name} is running low on stock (${item.stock - item.quantity} left).`,
-                  target: 'shop',
-                  read: false,
-                  shopId: item.shopId || 'zypto-1',
-                  createdAt: serverTimestamp()
-               });
-            }
-          } catch(e) {
-            console.error('Stock update failed for', item.id, e);
-          }
+      // Send low-stock alerts using the exact post-transaction remaining stock
+      for (const r of reservedItems) {
+        if (r.remainingStock !== null && r.remainingStock <= 5) {
+          const matchedItem = cart.find((c: any) => c.id === r.id);
+          await addDoc(collection(db, 'notifications'), {
+            title: r.remainingStock === 0 ? 'Out of Stock Alert' : 'Low Stock Alert',
+            body:
+              r.remainingStock === 0
+                ? `${r.name} is now out of stock and hidden from customers.`
+                : `${r.name} is running low on stock (${r.remainingStock} left).`,
+            target: 'shop',
+            read: false,
+            shopId: matchedItem?.shopId || 'zypto-1',
+            createdAt: serverTimestamp(),
+          }).catch(() => {});
         }
       }
 
@@ -410,7 +449,11 @@ const Checkout: React.FC = () => {
       playSound('success');
       toast.success('Order placed successfully!');
     } catch (error: any) {
-      console.error('CRITICAL: Order placement failure details:', error);
+      // Roll back reserved stock only if no orders were saved yet
+      if (reservedItems.length > 0 && createdOrders.length === 0) {
+        releaseReservedStock(reservedItems).catch(() => {});
+      }
+      console.error('Order placement failure:', error);
       
       const errorMessage = error.code === 'permission-denied' 
         ? 'Access Denied: Please check if you are logged in correctly.'

@@ -15,6 +15,7 @@ import { formatTime, formatDate, safeGetDate } from '../lib/dateUtils';
 import { uploadImageToImgbb } from '../services/imgbbService';
 import { sendOrderUpdateEmail } from '../services/emailService';
 import { normalizeImageUrl, getImageLinkIssue } from '../lib/imageQuality';
+import { updateOrderStatusWithInventorySync } from '../lib/inventory';
 
 const AdminImageThumb: React.FC<{ url?: string; className?: string; rounded?: string }> = ({
   url,
@@ -339,19 +340,7 @@ const Admin = () => {
     try {
       const order = orders.find(o => o.id === orderId);
       
-      // Restore stock if cancelled or declined
-      if ((status === 'cancelled' || status === 'declined') && order && order.status !== 'cancelled' && order.status !== 'declined') {
-        for (const item of order.items) {
-          if (item.id && item.id !== 'zypto-gold-sub') {
-            await updateDoc(doc(db, 'foodItems', item.id), {
-              stock: increment(item.quantity),
-              available: true
-            }).catch(e => console.error('Stock restoration failed', item.id, e));
-          }
-        }
-      }
-
-      await updateDoc(doc(db, 'orders', orderId), { status, updatedAt: new Date().toISOString() });
+      await updateOrderStatusWithInventorySync(orderId, status);
       
       // Email notification for status update
       if (shopSettings?.emailNotificationsEnabled && order && order.userEmail) {
@@ -2582,8 +2571,9 @@ const Admin = () => {
                       <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1.5 block">Delivery Fee (₹)</label>
                       <input 
                         type="number" 
-                        value={shopSettings?.deliveryFee || 25}
-                        onChange={e => setShopSettings(prev => prev ? {...prev, deliveryFee: Number(e.target.value)} : null)}
+                        min="0"
+                        value={shopSettings?.deliveryFee ?? 0}
+                        onChange={e => setShopSettings(prev => prev ? {...prev, deliveryFee: Math.max(0, Number(e.target.value) || 0)} : null)}
                         className="w-full bg-white border border-gray-100 rounded-xl px-4 py-3 text-sm font-bold focus:outline-none"
                       />
                     </div>
@@ -2788,8 +2778,9 @@ const Admin = () => {
                       <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1.5 block">Delivery Fee (₹)</label>
                       <input 
                         type="number" 
-                        value={shopSettings?.deliveryFee || 0}
-                        onChange={e => setShopSettings(prev => prev ? {...prev, deliveryFee: Number(e.target.value)} : null)}
+                        min="0"
+                        value={shopSettings?.deliveryFee ?? 0}
+                        onChange={e => setShopSettings(prev => prev ? {...prev, deliveryFee: Math.max(0, Number(e.target.value) || 0)} : null)}
                         className="w-full bg-white border border-gray-100 rounded-xl px-4 py-3 text-sm font-bold focus:outline-none"
                       />
                     </div>
@@ -3035,6 +3026,16 @@ const Admin = () => {
                       type="text" 
                       value={bannerFormData.subtitle}
                       onChange={e => setBannerFormData({...bannerFormData, subtitle: e.target.value})}
+                      className="w-full bg-gray-50 border border-gray-100 rounded-xl px-4 py-3 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-primary/20"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1.5 block">Tap Link (Optional)</label>
+                    <input 
+                      type="text" 
+                      placeholder="e.g. /search or https://..."
+                      value={bannerFormData.link || ''}
+                      onChange={e => setBannerFormData({...bannerFormData, link: e.target.value})}
                       className="w-full bg-gray-50 border border-gray-100 rounded-xl px-4 py-3 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-primary/20"
                     />
                   </div>

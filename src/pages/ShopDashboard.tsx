@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { Order, OrderStatus, Shop, FoodItem, Category } from '../types';
 import { toast } from 'sonner';
+import { updateOrderStatusWithInventorySync } from '../lib/inventory';
 import { formatTime, formatDate, safeGetDate } from '../lib/dateUtils';
 import { sendOrderUpdateEmail } from '../services/emailService';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar } from 'recharts';
@@ -446,28 +447,12 @@ const ShopDashboard: React.FC = () => {
   const updateOrderStatus = async (orderId: string, status: OrderStatus) => {
     try {
       const order = orders.find(o => o.id === orderId);
-      const updateData: any = { 
-        status, 
-        updatedAt: new Date().toISOString() 
-      };
-
+      const extraFields: Record<string, any> = {};
       if (status === 'accepted') {
-        updateData.acceptedAt = new Date().toISOString();
+        extraFields.acceptedAt = new Date().toISOString();
       }
 
-      // Restore stock if cancelled or declined
-      if ((status === 'cancelled' || status === 'declined') && order && order.status !== 'cancelled' && order.status !== 'declined') {
-        for (const item of order.items) {
-          if (item.id && item.id !== 'zypto-gold-sub') {
-            await updateDoc(doc(db, 'foodItems', item.id), {
-              stock: increment(item.quantity),
-              available: true
-            }).catch(e => console.error('Stock restoration failed', item.id, e));
-          }
-        }
-      }
-
-      await updateDoc(doc(db, 'orders', orderId), updateData);
+      await updateOrderStatusWithInventorySync(orderId, status, extraFields);
       
       // Email notification for status update
       if (order && order.userEmail && shopSettings?.emailNotificationsEnabled) {
@@ -610,16 +595,26 @@ const ShopDashboard: React.FC = () => {
     topProducts: Array.from(new Set(orders.flatMap(o => o.items.map(i => i.name)))).slice(0, 3)
   };
 
-  // Mock Sales Data for Chart
-  const salesData = [
-    { name: 'Mon', sales: 4000 },
-    { name: 'Tue', sales: 3000 },
-    { name: 'Wed', sales: 5000 },
-    { name: 'Thu', sales: 2780 },
-    { name: 'Fri', sales: 1890 },
-    { name: 'Sat', sales: 2390 },
-    { name: 'Sun', sales: 3490 },
-  ];
+  const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const salesData = (() => {
+    const today = new Date();
+    const buckets: Array<{ key: string; name: string; sales: number }> = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(today);
+      d.setDate(today.getDate() - i);
+      const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+      buckets.push({ key, name: dayNames[d.getDay()], sales: 0 });
+    }
+    for (const o of orders) {
+      if (o.status !== 'delivered') continue;
+      const dt = safeGetDate(o.createdAt);
+      if (!dt) continue;
+      const key = `${dt.getFullYear()}-${dt.getMonth()}-${dt.getDate()}`;
+      const bucket = buckets.find((b) => b.key === key);
+      if (bucket) bucket.sales += Number(o.total) || 0;
+    }
+    return buckets.map(({ name, sales }) => ({ name, sales: Math.round(sales) }));
+  })();
 
   if (loading) {
     return (

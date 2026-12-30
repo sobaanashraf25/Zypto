@@ -14,6 +14,7 @@ import { formatTime, formatDate, safeGetDate } from '../lib/dateUtils';
 import { sendOrderUpdateEmail } from '../services/emailService';
 import { uploadImageToImgbb } from '../services/imgbbService';
 import { watchLocation, clearWatch } from '../lib/location';
+import { claimOrderForPartner } from '../lib/inventory';
 
 interface Message {
   id: string;
@@ -189,45 +190,60 @@ const DeliveryPartner: React.FC = () => {
     };
   }, [partner?.id, isOnline, isAvailable]);
 
+  const ordersRef = useRef<Order[]>([]);
+  const lastLocationWriteRef = useRef<number>(0);
+  useEffect(() => {
+    ordersRef.current = orders;
+  }, [orders]);
+
   useEffect(() => {
     let watchId: string | undefined;
 
     const setupWatch = async () => {
       if (isOnline && partner?.id) {
         watchId = await watchLocation(async (coords) => {
+          const now = Date.now();
+          // Throttle writes to once every 15s to protect free-tier Firestore write quota
+          if (now - lastLocationWriteRef.current < 15000) return;
+          lastLocationWriteRef.current = now;
+
           const { lat, lng } = coords;
-          
-          // Update partner's location in deliveryPartners collection
+          const isoNow = new Date().toISOString();
+
           updateDoc(doc(db, 'deliveryPartners', partner.id), {
             currentLocation: { lat, lng },
-            lastLocationUpdate: new Date().toISOString()
-          });
+            lastLocationUpdate: isoNow,
+          }).catch(() => {});
 
-          // Also update any active orders they are delivering
-          orders.filter(o => o.status === 'out-for-delivery' && o.deliveryPartnerId === partner.id).forEach(async (order) => {
-            // Update order document
-            await updateDoc(doc(db, 'orders', order.id), {
-              driverLocation: { lat, lng }
-            });
-            
-            // Update tracking document
-            await setDoc(doc(db, 'deliveryTracking', order.id), {
-              orderId: order.id,
-              lat,
-              lng,
-              updatedAt: new Date().toISOString()
-            }, { merge: true });
-          });
+          const activeDeliveries = ordersRef.current.filter(
+            (o) => o.status === 'out-for-delivery' && o.deliveryPartnerId === partner.id
+          );
+          for (const order of activeDeliveries) {
+            updateDoc(doc(db, 'orders', order.id), {
+              driverLocation: { lat, lng },
+            }).catch(() => {});
+
+            setDoc(
+              doc(db, 'deliveryTracking', order.id),
+              {
+                orderId: order.id,
+                lat,
+                lng,
+                updatedAt: isoNow,
+              },
+              { merge: true }
+            ).catch(() => {});
+          }
         });
       }
     };
-    
+
     setupWatch();
 
     return () => {
-        if (watchId) clearWatch(watchId);
+      if (watchId) clearWatch(watchId);
     };
-  }, [isOnline, partner?.id, orders.length]); 
+  }, [isOnline, partner?.id]);
 
   const toggleOnline = async () => {
     if (!partner?.id) return;
@@ -244,19 +260,17 @@ const DeliveryPartner: React.FC = () => {
   const handleAcceptOrder = async (order: Order) => {
     if (!partner?.id) return;
     try {
-      await updateDoc(doc(db, 'orders', order.id), { 
+      await claimOrderForPartner(order.id, {
         deliveryPartnerId: partner.id,
         deliveryPartnerAuthUid: partner.authUid || user?.uid,
         deliveryPartnerName: partner.name,
         deliveryPartnerPhone: partner.phone,
         deliveryPartnerVehicleName: partner.vehicleName || '',
         deliveryPartnerVehicleNumber: partner.vehicleNumber || '',
-        // Don't change status - let the shop preparation continue
-        updatedAt: new Date().toISOString() 
       });
       toast.success('Order accepted! Head to the store.');
-    } catch (error) {
-      toast.error('Failed to accept order');
+    } catch (error: any) {
+      toast.error(error?.message || 'Failed to accept order');
     }
   };
 
