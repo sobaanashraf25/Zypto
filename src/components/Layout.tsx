@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import BottomNav from './BottomNav';
 import Header from './Header';
 import Footer from './Footer';
+import FloatingActionBars from './FloatingActionBars';
 
 const Layout: React.FC = () => {
   const location = useLocation();
@@ -35,19 +36,17 @@ const Layout: React.FC = () => {
     <div className="flex flex-col min-h-screen bg-bg-main transition-colors duration-300 relative overflow-x-clip">
       {showHeader && <Header />}
       <main className="flex-1 w-full max-w-md mx-auto bg-bg-card shadow-2xl relative border-x border-border-subtle/50">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={location.pathname}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={{ duration: 0.3, ease: "easeOut" }}
-          >
-            <Outlet />
-          </motion.div>
-        </AnimatePresence>
+        <motion.div
+          key={location.pathname}
+          initial={{ opacity: 0.85, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.18, ease: "easeOut" }}
+        >
+          <Outlet />
+        </motion.div>
         <Footer />
       </main>
+      <FloatingActionBars showNav={showNav && isNavVisible} />
       <AnimatePresence>
         {showNav && (
           <motion.div 

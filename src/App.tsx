@@ -380,24 +380,22 @@ export default function App() {
         </div>
       )}
       <UserAppUpdates />
-      <AnimatePresence mode="wait">
-        {stage === 'initial' && <InitialSplash key="initial" />}
-        {stage === 'welcome' && <SplashScreen key="splash" />}
-        {stage === 'app' && !loading && (
-          <motion.div
-            key="app-content"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.25 }}
-            className="w-full min-h-[100dvh]"
-          >
-            <ErrorBoundary>
-              <AppContent />
-            </ErrorBoundary>
-          </motion.div>
-        )}
-        {stage === 'app' && loading && <PageLoader key="loader" />}
-      </AnimatePresence>
+      {stage === 'initial' && <InitialSplash key="initial" />}
+      {stage === 'welcome' && <SplashScreen key="splash" />}
+      {stage === 'app' && !loading && (
+        <motion.div
+          key="app-content"
+          initial={{ opacity: 0.92 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.2 }}
+          className="w-full min-h-[100dvh]"
+        >
+          <ErrorBoundary>
+            <AppContent />
+          </ErrorBoundary>
+        </motion.div>
+      )}
+      {stage === 'app' && loading && <PageLoader key="loader" />}
     </div>
   );
 }

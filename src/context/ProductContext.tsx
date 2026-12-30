@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc, query, orderBy } from 'firebase/firestore';
+import { collection, onSnapshot, getDocs, doc, setDoc, updateDoc, deleteDoc, query, orderBy } from 'firebase/firestore';
 import { db, auth } from '../firebase';
 import { Category, FoodItem, Banner, Coupon, ShopSettings, Review } from '../types';
 import { toast } from 'sonner';
@@ -85,23 +85,48 @@ export const ProductProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let cancelled = false;
     // Safety timeout: stop loading after 5 seconds if snapshots haven't fired
     const timer = setTimeout(() => {
-      setLoading(false);
+      if (!cancelled) setLoading(false);
     }, 5000);
 
-    const unsubCats = onSnapshot(collection(db, 'categories'), (snapshot) => {
-      setCategories(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Category)));
-    }, (error) => {
-      try {
-        handleFirestoreError(error, OperationType.GET, 'categories');
-      } catch (e) {
-        console.error('Categories onSnapshot error:', e);
-      }
-    });
+    // One-time reads for rarely changing catalog metadata to avoid burning Firestore quota
+    getDocs(collection(db, 'categories'))
+      .then((snapshot) => {
+        if (!cancelled) {
+          setCategories(snapshot.docs.map(d => ({ id: d.id, ...d.data() } as Category)));
+        }
+      })
+      .catch((error) => handleFirestoreError(error, OperationType.GET, 'categories'));
 
+    getDocs(collection(db, 'banners'))
+      .then((snapshot) => {
+        if (!cancelled) {
+          setBanners(snapshot.docs.map(d => ({ id: d.id, ...d.data() } as Banner)));
+        }
+      })
+      .catch((error) => handleFirestoreError(error, OperationType.GET, 'banners'));
+
+    getDocs(collection(db, 'coupons'))
+      .then((snapshot) => {
+        if (!cancelled) {
+          setCoupons(snapshot.docs.map(d => ({ id: d.id, ...d.data() } as Coupon)));
+        }
+      })
+      .catch((error) => handleFirestoreError(error, OperationType.GET, 'coupons'));
+
+    getDocs(collection(db, 'reviews'))
+      .then((snapshot) => {
+        if (!cancelled) {
+          setReviews(snapshot.docs.map(d => ({ id: d.id, ...d.data() } as Review)));
+        }
+      })
+      .catch((error) => handleFirestoreError(error, OperationType.GET, 'reviews'));
+
+    // Keep live listeners only for real-time critical collections (shops, products, store settings)
     const unsubShops = onSnapshot(collection(db, 'shops'), (snapshot) => {
-      setShops(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+      setShops(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
     }, (error) => {
       try {
         handleFirestoreError(error, OperationType.GET, 'shops');
@@ -109,9 +134,9 @@ export const ProductProvider: React.FC<{ children: React.ReactNode }> = ({ child
         console.error('Shops onSnapshot error:', e);
       }
     });
-    
+
     const unsubFood = onSnapshot(query(collection(db, 'foodItems'), orderBy('name', 'asc')), (snapshot) => {
-      setFoodItems(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as FoodItem)));
+      setFoodItems(snapshot.docs.map(d => ({ id: d.id, ...d.data() } as FoodItem)));
       setLoading(false);
     }, (error) => {
       try {
@@ -119,48 +144,18 @@ export const ProductProvider: React.FC<{ children: React.ReactNode }> = ({ child
       } catch (e) {
         console.error('Food items onSnapshot error:', e);
       }
-      setLoading(false); // Still stop loading
+      setLoading(false);
     });
 
-    const unsubBanners = onSnapshot(collection(db, 'banners'), (snapshot) => {
-      setBanners(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Banner)));
-    }, (error) => {
-      try {
-        handleFirestoreError(error, OperationType.GET, 'banners');
-      } catch (e) {
-        console.error('Banners onSnapshot error:', e);
-      }
-    });
-
-    const unsubCoupons = onSnapshot(collection(db, 'coupons'), (snapshot) => {
-      setCoupons(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Coupon)));
-    }, (error) => {
-      try {
-        handleFirestoreError(error, OperationType.GET, 'coupons');
-      } catch (e) {
-        console.error('Coupons onSnapshot error:', e);
-      }
-    });
-
-    const unsubReviews = onSnapshot(collection(db, 'reviews'), (snapshot) => {
-      setReviews(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Review)));
-    }, (error) => {
-      try {
-        handleFirestoreError(error, OperationType.GET, 'reviews');
-      } catch (e) {
-        console.error('Reviews onSnapshot error:', e);
-      }
-    });
-
-    const unsubSettings = onSnapshot(doc(db, 'settings', 'shop'), (doc) => {
-      if (doc.exists()) {
-        setShopSettings(doc.data() as ShopSettings);
+    const unsubSettings = onSnapshot(doc(db, 'settings', 'shop'), (snap) => {
+      if (snap.exists()) {
+        setShopSettings(snap.data() as ShopSettings);
       } else {
         setShopSettings({
           isOpen: true,
           preparationTime: '15 mins',
           deliveryRadius: 5,
-          shopAddress: 'Blinkit Hub, City Center',
+          shopAddress: 'Sherghati Hub, City Center',
           shopPhone: '9234999121',
           autoCloseEnabled: false,
           deliveryFeeThreshold: 500,
@@ -177,14 +172,11 @@ export const ProductProvider: React.FC<{ children: React.ReactNode }> = ({ child
     });
 
     return () => {
+      cancelled = true;
       clearTimeout(timer);
-      unsubCats();
       unsubShops();
       unsubFood();
-      unsubBanners();
-      unsubCoupons();
       unsubSettings();
-      unsubReviews();
     };
   }, []);
 

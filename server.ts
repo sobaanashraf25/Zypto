@@ -6,19 +6,25 @@ import dotenv from "dotenv";
 import { initializeApp as initializeClientApp, getApp as getClientApp, getApps as getClientApps } from "firebase/app";
 import { getFirestore, initializeFirestore, collection, query, where, getDocs, updateDoc, doc } from "firebase/firestore";
 import axios from "axios";
-import { readFileSync } from "fs";
+import { readFileSync, existsSync } from "fs";
 import nodemailer from "nodemailer";
 import cors from "cors";
 
 dotenv.config();
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const appDir =
+  typeof __dirname !== "undefined"
+    ? __dirname
+    : path.dirname(fileURLToPath(import.meta.url));
 
-// Load config safely
+// Load config safely (supports both `tsx server.ts` from root and `node dist/server.cjs` from dist/)
 let firebaseConfig: any;
 try {
-  const configPath = path.resolve(__dirname, "firebase-applet-config.json");
+  const candidates = [
+    path.resolve(appDir, "firebase-applet-config.json"),
+    path.resolve(process.cwd(), "firebase-applet-config.json"),
+  ];
+  const configPath = candidates.find((p) => existsSync(p)) || candidates[0];
   firebaseConfig = JSON.parse(readFileSync(configPath, "utf-8"));
 } catch (error) {
   console.error("Failed to load firebase-applet-config.json:", error);
@@ -52,13 +58,17 @@ try {
   console.error("Firestore initialization error:", error);
 }
 
+let assignmentPausedUntil = 0;
+
 // Delivery Assignment Logic
 async function assignOrdersToPartners() {
   if (!fdb) {
     console.warn("Assignment Engine: Firestore (fdb) not initialized. Skipping run.");
     return;
   }
-  console.log("Running Assignment Engine...");
+  if (Date.now() < assignmentPausedUntil) {
+    return;
+  }
   try {
     const ordersRef = collection(fdb, "orders");
     const partnersRef = collection(fdb, "deliveryPartners");
@@ -128,8 +138,14 @@ async function assignOrdersToPartners() {
         });
       }
     }
-  } catch (error) {
-    console.error("Assignment Engine Error:", error);
+  } catch (error: any) {
+    const msg = String(error?.code || error?.message || error).toLowerCase();
+    if (msg.includes("resource-exhausted") || msg.includes("quota")) {
+      assignmentPausedUntil = Date.now() + 30 * 60 * 1000;
+      console.warn("Assignment Engine paused 30m due to Firestore quota limit.");
+    } else {
+      console.error("Assignment Engine Error:", error?.message || error);
+    }
   }
 }
 
@@ -155,7 +171,7 @@ import {
 
 async function startServer() {
   console.log("startServer: Initializing intervals...");
-  setInterval(assignOrdersToPartners, 30000);
+  setInterval(assignOrdersToPartners, 300000);
   
   console.log("startServer: Setting up Express app...");
   const app = express();
@@ -354,6 +370,24 @@ async function startServer() {
 
   // Vite middleware for development
   if (process.env.NODE_ENV !== "production") {
+    // Kill-switch for any browser still holding a stale Workbox dev-sw.js
+    app.get("/dev-sw.js", (_req, res) => {
+      res.setHeader("Content-Type", "application/javascript; charset=utf-8");
+      res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+      res.send(`
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+      .then(() => self.registration.unregister())
+      .then(() => self.clients.matchAll({ type: 'window' }))
+      .then((clients) => Promise.all(clients.map((c) => c.navigate(c.url))))
+  );
+});
+      `.trim());
+    });
+
     console.log("startServer: Development mode detected. Initializing Vite...");
     try {
       const vite = await createViteServer({

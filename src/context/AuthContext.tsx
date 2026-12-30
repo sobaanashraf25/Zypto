@@ -29,6 +29,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     let profileUnsubscribe: (() => void) | null = null;
+    // Safety timeout: never leave the app stuck on loading if auth/profile sync stalls
+    const loadingTimer = setTimeout(() => {
+      setLoading(false);
+    }, 4000);
 
     const unsubscribe = onAuthStateChanged(auth, (fbUser) => {
       // Clean up previous profile listener
@@ -49,8 +53,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             const isEmailAdmin = fbUser.email && ADMIN_EMAILS.includes(fbUser.email);
             
             if (isEmailAdmin && data.role !== 'admin') {
-              updateDoc(userRef, { role: 'admin' });
-              // Snapshot listener will trigger again automatically after updateDoc
+              updateDoc(userRef, { role: 'admin' }).catch(() => {});
+              setProfile(data);
+              setLoading(false);
             } else {
               setProfile(data);
               setLoading(false);
@@ -66,8 +71,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               role: isEmailAdmin ? 'admin' : 'user',
               createdAt: new Date().toISOString(),
             };
-            setDoc(userRef, newProfile);
-            // Snapshot listener will trigger after setDoc
+            setProfile(newProfile);
+            setLoading(false);
+            setDoc(userRef, newProfile).catch((err) => {
+              console.warn("Initial profile create warning:", err);
+            });
           }
         }, (error) => {
           console.error("Profile sync error:", error);
@@ -81,6 +89,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
 
     return () => {
+      clearTimeout(loadingTimer);
       unsubscribe();
       if (profileUnsubscribe) profileUnsubscribe();
     };

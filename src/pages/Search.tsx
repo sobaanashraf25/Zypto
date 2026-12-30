@@ -5,8 +5,8 @@ import FoodCard from '../components/FoodCard';
 import { motion, AnimatePresence } from 'motion/react';
 import { useAppContext } from '../context/AppContext';
 import { toast } from 'sonner';
-import CartBar from '../components/CartBar';
 import { cn } from '../lib/utils';
+import { smartSearchItems, smartSearchCategories } from '../lib/smartSearch';
 
 const Search = () => {
   const { foodItems: dbFoodItems, categories: dbCategories, coupons } = useAppContext();
@@ -15,18 +15,12 @@ const Search = () => {
 
   const displayFoodItems = dbFoodItems;
 
-  const filteredItems = query 
-    ? displayFoodItems.filter(item => 
+  const { results: filteredItems, canonicalHint } = query.trim()
+    ? smartSearchItems(displayFoodItems, dbCategories, query)
+    : { results: [], canonicalHint: null };
 
-        item.name.toLowerCase().includes(query.toLowerCase()) || 
-        item.description.toLowerCase().includes(query.toLowerCase()) ||
-        dbCategories.find(c => c.id === item.categoryId)?.name.toLowerCase().includes(query.toLowerCase()) ||
-        dbCategories.flatMap(c => c.subCategories || []).find(sc => sc.id === item.subCategoryId)?.name.toLowerCase().includes(query.toLowerCase())
-      )
-    : [];
-
-  const filteredCategories = query
-    ? dbCategories.filter(c => c.name.toLowerCase().includes(query.toLowerCase()))
+  const filteredCategories = query.trim()
+    ? smartSearchCategories(dbCategories, query)
     : [];
 
   const filteredCoupons = query.toLowerCase().includes('coupon') || query.toLowerCase().includes('offer') || query.length > 2
@@ -60,7 +54,7 @@ const Search = () => {
             </div>
             <input 
               type="text" 
-              placeholder="Search for 'milk', 'bread', 'chips'..." 
+              placeholder="Search 'milk', 'dudh', 'doodh', 'chini'..." 
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               className="w-full bg-bg-sub border-2 border-border-subtle rounded-[1.5rem] pl-14 pr-12 py-4.5 text-sm font-black outline-none focus:border-primary/40 focus:ring-8 focus:ring-primary/5 transition-all placeholder:text-text-muted placeholder:font-bold text-text-primary shadow-inner"
@@ -232,8 +226,13 @@ const Search = () => {
                 <div className="space-y-6">
                   <div className="flex items-center justify-between mb-2">
                     <h2 className="text-xs font-black text-text-muted uppercase tracking-[0.25em]">
-                      Dishes Found ({filteredItems.length})
+                      Items Found ({filteredItems.length})
                     </h2>
+                    {canonicalHint && (
+                      <span className="text-[11px] font-semibold text-accent">
+                        Showing "{canonicalHint}"
+                      </span>
+                    )}
                   </div>
                   <div className="grid grid-cols-2 gap-4">
                     {filteredItems.map((item) => (
@@ -247,14 +246,13 @@ const Search = () => {
                     <SearchIcon size={56} className="text-text-muted opacity-20" />
                   </div>
                   <h3 className="text-2xl font-black text-text-primary uppercase tracking-tight">No match found</h3>
-                  <p className="text-sm text-text-muted mt-3 font-medium leading-relaxed max-w-[240px] mx-auto">Try searching for simple keywords like 'Pizza' or 'Burger'.</p>
+                  <p className="text-sm text-text-muted mt-3 font-medium leading-relaxed max-w-[240px] mx-auto">Try searching for 'milk', 'dudh', 'chini', or 'aloo'.</p>
                 </div>
               ) : null}
             </motion.div>
           )}
         </AnimatePresence>
       </div>
-      <CartBar />
     </div>
   );
 };
