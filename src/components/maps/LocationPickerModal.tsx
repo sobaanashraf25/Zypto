@@ -83,8 +83,6 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
       setCoords(next);
       await resolveAddress(next.lat, next.lng);
       toast.success('GPS location locked!');
-    } else {
-      toast.error('Unable to access GPS. Please allow location permission or tap on the map.');
     }
     setIsLocating(false);
   };

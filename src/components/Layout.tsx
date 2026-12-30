@@ -9,7 +9,7 @@ import FloatingActionBars from './FloatingActionBars';
 const Layout: React.FC = () => {
   const location = useLocation();
   const hideNavOn = ['/checkout', '/login', '/admin', '/delivery', '/cart', '/orders/'];
-  const hideHeaderOn = ['/checkout', '/cart', '/orders/', '/delivery/'];
+  const hideHeaderOn = ['/checkout', '/cart', '/orders/', '/delivery/', '/search'];
   
   const showNav = !hideNavOn.some(path => location.pathname.startsWith(path));
   const showHeader = !hideHeaderOn.some(path => location.pathname.startsWith(path));

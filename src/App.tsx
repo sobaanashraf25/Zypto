@@ -9,8 +9,6 @@ import { collection, onSnapshot, query, where, doc, updateDoc } from 'firebase/f
 import ErrorBoundary from './components/ErrorBoundary';
 import ScrollToTop from './components/ScrollToTop';
 import Layout from './components/Layout';
-import SplashScreen from './components/SplashScreen';
-import InitialSplash from './components/InitialSplash';
 import PageLoader from './components/PageLoader';
 import UserAppUpdates from './components/UserAppUpdates';
 import { OfflineIndicator } from './components/OfflineIndicator';
@@ -169,11 +167,13 @@ const AppContent = () => {
     return () => unsub();
   }, []);
 
-  if (loading) return <PageLoader />;
+  React.useEffect(() => {
+    if (!loading && Capacitor.isNativePlatform()) {
+      CapacitorSplashScreen.hide().catch(() => {});
+    }
+  }, [loading]);
 
-  if (Capacitor.isNativePlatform()) {
-    CapacitorSplashScreen.hide().catch(() => {});
-  }
+  if (loading) return <PageLoader />;
 
   // Maintenance mode check (web admins can still enter)
   if (shopSettings?.maintenanceMode && !(adminAllowed && profile?.role === 'admin')) {
@@ -329,13 +329,6 @@ const AppContent = () => {
 
 export default function App() {
   const { loading } = useAppContext();
-  const [stage, setStage] = React.useState<'initial' | 'welcome' | 'app'>(() => {
-    try {
-      return sessionStorage.getItem('zypto_splash_seen') ? 'app' : 'initial';
-    } catch {
-      return 'app';
-    }
-  });
   const [mapsQuotaExceeded, setMapsQuotaExceeded] = React.useState(false);
 
   React.useEffect(() => {
@@ -343,23 +336,6 @@ export default function App() {
     window.addEventListener('gmp-quota-exceeded', handleQuota);
     return () => window.removeEventListener('gmp-quota-exceeded', handleQuota);
   }, []);
-
-  React.useEffect(() => {
-    if (stage === 'app') return;
-    // Crisp, quick splash (0.9s total) so users reach products immediately
-    const t1 = setTimeout(() => setStage('welcome'), 450);
-    const t2 = setTimeout(() => {
-      try {
-        sessionStorage.setItem('zypto_splash_seen', '1');
-      } catch {}
-      setStage('app');
-    }, 950);
-
-    return () => {
-      clearTimeout(t1);
-      clearTimeout(t2);
-    };
-  }, [stage]);
 
   return (
     <div className="relative min-h-screen bg-bg-main transition-colors duration-300 overflow-x-clip">
@@ -380,22 +356,21 @@ export default function App() {
         </div>
       )}
       <UserAppUpdates />
-      {stage === 'initial' && <InitialSplash key="initial" />}
-      {stage === 'welcome' && <SplashScreen key="splash" />}
-      {stage === 'app' && !loading && (
+      {!loading ? (
         <motion.div
           key="app-content"
-          initial={{ opacity: 0.92 }}
+          initial={{ opacity: 0.94 }}
           animate={{ opacity: 1 }}
-          transition={{ duration: 0.2 }}
+          transition={{ duration: 0.16 }}
           className="w-full min-h-[100dvh]"
         >
           <ErrorBoundary>
             <AppContent />
           </ErrorBoundary>
         </motion.div>
+      ) : (
+        <PageLoader key="loader" />
       )}
-      {stage === 'app' && loading && <PageLoader key="loader" />}
     </div>
   );
 }

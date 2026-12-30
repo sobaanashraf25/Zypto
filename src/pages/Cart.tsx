@@ -11,6 +11,7 @@ import { cn } from '../lib/utils';
 import FoodDetailModal from '../components/FoodDetailModal';
 import FoodCard from '../components/FoodCard';
 import PageTutorial from '../components/PageTutorial';
+import { getCardImageUrl, normalizeImageUrl } from '../lib/imageQuality';
 
 const Cart: React.FC = () => {
   const { shopSettings } = useProduct();
@@ -73,38 +74,63 @@ const Cart: React.FC = () => {
 
   if (cart.length === 0) {
     return (
-      <div className="h-screen flex flex-col items-center justify-center p-10 text-center bg-white max-w-md mx-auto">
-        <div className="w-56 h-56 mb-8 relative">
-          <motion.div 
-            animate={{ 
-              y: [0, -10, 0],
-            }}
-            transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
-          >
-            <img src="https://cdn-icons-png.flaticon.com/512/11329/11329060.png" alt="Empty Cart" className="w-full h-full object-contain opacity-80" />
-          </motion.div>
-        </div>
-        <h2 className="text-2xl font-black text-text-primary tracking-tight">Your cart is empty</h2>
-        <p className="text-sm font-medium text-text-muted mt-3 max-w-[240px]">Looks like you haven't added anything to your cart yet.</p>
-
-        {/* Recommendations even when empty */}
-        <div className="mt-12 w-full text-left">
-          <h3 className="text-xs font-black uppercase tracking-widest text-text-muted mb-4 ml-2">Recommended for you</h3>
-          <div className="flex gap-4 overflow-x-auto pb-4 px-2 scrollbar-hide">
-            {recommendations.map(item => (
-              <div key={item.id} className="min-w-[140px] max-w-[140px]">
-                <FoodCard item={item} />
-              </div>
-            ))}
+      <div className="min-h-[calc(100dvh-110px)] flex flex-col bg-white max-w-md mx-auto pb-36">
+        {/* Compact Empty State Hero — keeps Start Shopping clearly visible on every mobile screen */}
+        <div className="flex flex-col items-center text-center px-6 pt-8 pb-6">
+          <div className="w-36 h-36 mb-4 relative">
+            <motion.div
+              animate={{ y: [0, -6, 0] }}
+              transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
+              className="w-full h-full"
+            >
+              <img
+                src="https://cdn-icons-png.flaticon.com/512/11329/11329060.png"
+                alt="Empty Cart"
+                className="w-full h-full object-contain opacity-90"
+              />
+            </motion.div>
           </div>
+
+          <h2 className="text-xl font-extrabold text-text-primary tracking-tight">
+            Your cart is empty
+          </h2>
+          <p className="text-sm font-medium text-text-secondary mt-1.5 max-w-[260px] leading-snug">
+            Looks like you haven't added anything to your cart yet.
+          </p>
+
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            className="mt-5 w-full max-w-[280px] min-h-[48px] bg-[#0C831F] hover:bg-[#096B18] text-white px-8 py-3.5 rounded-xl font-bold shadow-md shadow-[#0C831F]/25 active:scale-[0.98] transition-all text-sm uppercase tracking-wider cursor-pointer"
+          >
+            Start Shopping
+          </button>
         </div>
 
-        <button 
-          onClick={() => navigate('/')}
-          className="mt-8 bg-accent text-white px-10 py-4 rounded-2xl font-bold shadow-lg shadow-accent/20 active:scale-95 transition-all text-sm uppercase tracking-widest w-full"
-        >
-          Start Shopping
-        </button>
+        {/* Recommendations below the CTA */}
+        {recommendations.length > 0 && (
+          <div className="w-full text-left px-4 pt-5 border-t border-border-subtle/70">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-[13px] font-bold text-text-primary">
+                Recommended for you
+              </h3>
+              <button
+                type="button"
+                onClick={() => navigate('/')}
+                className="text-xs font-semibold text-[#0C831F]"
+              >
+                See all
+              </button>
+            </div>
+            <div className="flex gap-2.5 overflow-x-auto pb-2 hide-scrollbar -mx-4 px-4">
+              {recommendations.map((item) => (
+                <div key={item.id} className="w-[146px] shrink-0">
+                  <FoodCard item={item} compact />
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -186,7 +212,16 @@ const Cart: React.FC = () => {
             const cartItemId = `${item.id}-${item.selectedVariant?.id || 'default'}`;
             return (
               <div key={cartItemId} className="flex gap-3">
-                <img src={item.image} className="w-16 h-16 object-contain rounded-lg border border-border-subtle" />
+                <img
+                  src={getCardImageUrl(normalizeImageUrl(item.image)) || item.image}
+                  alt={item.name}
+                  referrerPolicy="no-referrer"
+                  onError={(e) => {
+                    const fallback = 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=480&q=85';
+                    if (e.currentTarget.src !== fallback) e.currentTarget.src = fallback;
+                  }}
+                  className="w-16 h-16 object-contain rounded-lg border border-border-subtle bg-[#F5F7FA] p-1"
+                />
                 <div className="flex-1 min-w-0">
                   <h4 className="text-sm font-black text-gray-900 truncate uppercase tracking-tight">{item.name}</h4>
                   <div className="flex flex-col gap-0.5 mt-1">

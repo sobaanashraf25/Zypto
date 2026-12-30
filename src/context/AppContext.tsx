@@ -3,7 +3,6 @@ import { AuthProvider, useAuth } from './AuthContext';
 import { ProductProvider, useProduct } from './ProductContext';
 import { CartProvider, useCart } from './CartContext';
 import { useLocation } from 'react-router-dom';
-import { getCurrentLocation } from '../lib/location';
 
 const AppContext = createContext<any>(undefined);
 
@@ -20,8 +19,21 @@ const ThemeSync: React.FC = () => {
   return null;
 };
 
+const DEFAULT_LOCATION = { lat: 24.561414, lng: 84.793756 };
+
 const InnerProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
+  const [userLocation, setUserLocation] = useState<{ lat: number; lng: number }>(() => {
+    try {
+      const saved = localStorage.getItem('zypto_user_location');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (typeof parsed?.lat === 'number' && typeof parsed?.lng === 'number') {
+          return { lat: parsed.lat, lng: parsed.lng };
+        }
+      }
+    } catch {}
+    return DEFAULT_LOCATION;
+  });
   const [language, setLanguage] = useState<'english' | 'hindi'>(() => {
     try {
       return (localStorage.getItem('language') as 'english' | 'hindi') || 'english';
@@ -47,22 +59,17 @@ const InnerProvider: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     } catch (e) {}
   }, [language]);
 
-  useEffect(() => {
-    const fetchLoc = async () => {
-      const pos = await getCurrentLocation();
-      if (pos) {
-        setUserLocation({ lat: pos.lat, lng: pos.lng });
-      } else {
-        setUserLocation({ lat: 24.561414, lng: 84.793756 });
-      }
-    };
-    fetchLoc();
+  const updateUserLocation = React.useCallback((coords: { lat: number; lng: number }) => {
+    setUserLocation(coords);
+    try {
+      localStorage.setItem('zypto_user_location', JSON.stringify(coords));
+    } catch {}
   }, []);
 
   const value = React.useMemo(() => ({
     // AppContext values
     userLocation,
-    updateUserLocation: setUserLocation,
+    updateUserLocation,
     darkMode: false,
     toggleDarkMode: () => {},
     language,

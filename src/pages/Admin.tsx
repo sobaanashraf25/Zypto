@@ -4,7 +4,7 @@ import { collection, onSnapshot, query, orderBy, updateDoc, doc, addDoc, deleteD
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { Order, OrderStatus, FoodItem, Category, UserProfile, Banner, Coupon, ShopSettings, Shop, UserRole } from '../types';
 import { toast } from 'sonner';
-import { LayoutDashboard, ShoppingBag, Package, Users, Settings, ChevronRight, CheckCircle2, Search, XCircle, Clock, Truck, Plus, Edit2, Trash2, X, Image as ImageIcon, Shield, Ticket, Monitor, Phone, MessageSquare, Bell, Zap, Store, Check, FileText, MapPin, Minus, PackageCheck, User, ArrowLeft, RefreshCw, Mail, Vote, Download } from 'lucide-react';
+import { LayoutDashboard, ShoppingBag, Package, Users, Settings, ChevronRight, CheckCircle2, Search, XCircle, Clock, Truck, Plus, Edit2, Trash2, X, Image as ImageIcon, Shield, Ticket, Monitor, Phone, MessageSquare, Bell, Zap, Store, Check, FileText, MapPin, Minus, PackageCheck, User, ArrowLeft, RefreshCw, Mail, Vote, Download, Upload, AlertCircle } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import Invoice from '../components/Invoice';
 import AdminPolls from '../components/AdminPolls';
@@ -14,6 +14,43 @@ import { useAppContext } from '../context/AppContext';
 import { formatTime, formatDate, safeGetDate } from '../lib/dateUtils';
 import { uploadImageToImgbb } from '../services/imgbbService';
 import { sendOrderUpdateEmail } from '../services/emailService';
+import { normalizeImageUrl, getImageLinkIssue } from '../lib/imageQuality';
+
+const AdminImageThumb: React.FC<{ url?: string; className?: string; rounded?: string }> = ({
+  url,
+  className = 'w-11 h-11',
+  rounded = 'rounded-xl',
+}) => {
+  const [failed, setFailed] = useState(false);
+  const normalized = normalizeImageUrl(url);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [normalized]);
+
+  if (!normalized || failed) {
+    return (
+      <div
+        className={`${className} ${rounded} bg-gray-100 border border-gray-200 flex items-center justify-center flex-shrink-0 ${
+          failed ? 'text-red-400 bg-red-50 border-red-200' : 'text-gray-400'
+        }`}
+        title={failed ? 'Image could not load — check link or upload directly' : 'No image'}
+      >
+        {failed ? <AlertCircle size={18} /> : <ImageIcon size={18} />}
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={normalized}
+      alt="Preview"
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+      className={`${className} ${rounded} object-cover bg-white border border-gray-200 flex-shrink-0`}
+    />
+  );
+};
 
 const Admin = () => {
   const { isAdmin, loading: appLoading } = useAppContext();
@@ -385,8 +422,26 @@ const Admin = () => {
   const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
+      const normalizedMainImage = normalizeImageUrl(formData.image);
+      const mainImageIssue = getImageLinkIssue(formData.image);
+      if (mainImageIssue) {
+        toast.error(mainImageIssue);
+        return;
+      }
+
+      const normalizedGallery = (formData.images || [])
+        .map((img) => normalizeImageUrl(img))
+        .filter((img) => Boolean(img));
+      const badGalleryLink = normalizedGallery.find((img) => Boolean(getImageLinkIssue(img)));
+      if (badGalleryLink) {
+        toast.error(getImageLinkIssue(badGalleryLink) || 'Invalid gallery image URL');
+        return;
+      }
+
       const finalData = {
         ...formData,
+        image: normalizedMainImage,
+        images: normalizedGallery,
         available: formData.stock !== undefined ? formData.stock > 0 : formData.available,
         variants: formData.variants || [],
         extras: formData.extras || []
@@ -459,13 +514,12 @@ const Admin = () => {
         if (tokens.length > 0) {
           const functionsObj = getFunctions(db.app);
           const sendPush = httpsCallable(functionsObj, 'sendPushNotification');
-          const result = await sendPush({
+          await sendPush({
             tokens,
             title: notificationFormData.title,
             body: notificationFormData.body,
             payload: { type: notificationFormData.type }
           });
-          console.log('Push notification result:', result);
           toast.success(`Notification deployed to ${tokens.length} devices!`);
         } else {
           toast.success('Notification deployed across all platforms.');
@@ -473,8 +527,6 @@ const Admin = () => {
       } catch (cloudFnError: any) {
         if (cloudFnError?.message !== 'internal') {
           console.error('Error sending via cloud function:', cloudFnError);
-        } else {
-          console.log('Push notifications fallback active (Cloud Functions not deployed).');
         }
         toast.success('Notification deployed selectively.');
       }
@@ -581,17 +633,32 @@ const Admin = () => {
   const handleSaveCategory = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
+      const normalizedCatImg = normalizeImageUrl(categoryFormData.image);
+      const catImgIssue = getImageLinkIssue(categoryFormData.image);
+      if (catImgIssue) {
+        toast.error(catImgIssue);
+        return;
+      }
+      const normalizedSubs = (categoryFormData.subCategories || []).map((sub) => ({
+        ...sub,
+        image: normalizeImageUrl(sub.image),
+      }));
+      const badSub = normalizedSubs.find((s) => s.image && getImageLinkIssue(s.image));
+      if (badSub) {
+        toast.error(getImageLinkIssue(badSub.image) || 'Invalid sub-category image URL');
+        return;
+      }
+
+      const payload = {
+        ...categoryFormData,
+        image: normalizedCatImg,
+        subCategories: normalizedSubs,
+      };
       if (editingCategory) {
-        await updateDoc(doc(db, 'categories', editingCategory.id), {
-          ...categoryFormData,
-          subCategories: categoryFormData.subCategories || []
-        });
+        await updateDoc(doc(db, 'categories', editingCategory.id), payload);
         toast.success('Category updated');
       } else {
-        await addDoc(collection(db, 'categories'), {
-          ...categoryFormData,
-          subCategories: categoryFormData.subCategories || []
-        });
+        await addDoc(collection(db, 'categories'), payload);
         toast.success('Category added');
       }
       setIsCategoryModalOpen(false);
@@ -653,16 +720,25 @@ const Admin = () => {
   const handleSaveBanner = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
+      const normalizedBannerImg = normalizeImageUrl(bannerFormData.image);
+      if (bannerFormData.type !== 'video') {
+        const bannerIssue = getImageLinkIssue(bannerFormData.image);
+        if (bannerIssue) {
+          toast.error(bannerIssue);
+          return;
+        }
+      }
+      const payload = { ...bannerFormData, image: normalizedBannerImg };
       if (editingBanner) {
-        await updateDoc(doc(db, 'banners', editingBanner.id), bannerFormData);
+        await updateDoc(doc(db, 'banners', editingBanner.id), payload);
         toast.success('Banner updated');
       } else {
-        await addDoc(collection(db, 'banners'), bannerFormData);
+        await addDoc(collection(db, 'banners'), payload);
         toast.success('Banner added');
       }
       setIsBannerModalOpen(false);
       setEditingBanner(null);
-      setBannerFormData({ title: '', subtitle: '', image: '', link: '', active: true });
+      setBannerFormData({ title: '', subtitle: '', image: '', link: '', active: true, type: 'banner' });
     } catch (error) {
       toast.error('Failed to save banner');
     }
@@ -855,6 +931,8 @@ const Admin = () => {
 
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);
   const [isUploadingBanner, setIsUploadingBanner] = useState(false);
+  const [isUploadingProductImg, setIsUploadingProductImg] = useState(false);
+  const [isUploadingCategoryImg, setIsUploadingCategoryImg] = useState(false);
   const [logoImageLoaded, setLogoImageLoaded] = useState(true);
 
   const handleBannerImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -863,9 +941,7 @@ const Admin = () => {
 
     try {
       setIsUploadingBanner(true);
-      console.log('Starting banner upload...');
       const url = await uploadImageToImgbb(file);
-      console.log('Banner uploaded to ImgBB:', url);
       setBannerFormData({ ...bannerFormData, image: url });
       toast.success('Image uploaded successfully');
     } catch (error: any) {
@@ -873,6 +949,50 @@ const Admin = () => {
       toast.error(`Upload failed: ${error.message || 'Unknown error'}`);
     } finally {
       setIsUploadingBanner(false);
+    }
+  };
+
+  const handleProductImageUpload = async (e: React.ChangeEvent<HTMLInputElement>, galleryIdx?: number) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = '';
+    try {
+      setIsUploadingProductImg(true);
+      const url = await uploadImageToImgbb(file);
+      if (typeof galleryIdx === 'number') {
+        const nextImages = [...(formData.images || [])];
+        nextImages[galleryIdx] = url;
+        setFormData({ ...formData, images: nextImages });
+      } else {
+        setFormData({ ...formData, image: url });
+      }
+      toast.success('Product image uploaded');
+    } catch (error: any) {
+      toast.error(`Upload failed: ${error.message || 'Could not upload image'}`);
+    } finally {
+      setIsUploadingProductImg(false);
+    }
+  };
+
+  const handleCategoryImageUpload = async (e: React.ChangeEvent<HTMLInputElement>, subIdx?: number) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = '';
+    try {
+      setIsUploadingCategoryImg(true);
+      const url = await uploadImageToImgbb(file);
+      if (typeof subIdx === 'number') {
+        const newSubs = [...(categoryFormData.subCategories || [])];
+        newSubs[subIdx] = { ...newSubs[subIdx], image: url };
+        setCategoryFormData({ ...categoryFormData, subCategories: newSubs });
+      } else {
+        setCategoryFormData({ ...categoryFormData, image: url });
+      }
+      toast.success('Category image uploaded');
+    } catch (error: any) {
+      toast.error(`Upload failed: ${error.message || 'Could not upload image'}`);
+    } finally {
+      setIsUploadingCategoryImg(false);
     }
   };
 
@@ -888,9 +1008,7 @@ const Admin = () => {
     try {
       setIsUploadingLogo(true);
       setLogoImageLoaded(false);
-      console.log('Starting logo upload...');
       const url = await uploadImageToImgbb(file);
-      console.log('Logo uploaded to ImgBB:', url);
       
       const newSettings = { ...shopSettings, logoImage: url };
       try {
@@ -1614,7 +1732,7 @@ const Admin = () => {
                       </div>
                     </div>
                   </div>
-                  <div className="flex flex-col gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <div className="flex flex-col gap-2 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
                     <button 
                       onClick={() => { 
                         setEditingShop(shop); 
@@ -1873,7 +1991,7 @@ const Admin = () => {
                     <div className="flex flex-col">
                       <span className="text-sm font-black text-gray-900">{partner.name}</span>
                       <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">{partner.phone} • {partner.vehicleName || 'No Vehicle'} ({partner.vehicleNumber})</span>
-                      <span className="text-[8px] font-black text-primary uppercase tracking-widest mt-0.5">Password: {partner.password}</span>
+                      <span className="text-[9px] font-bold text-gray-400 mt-0.5">Credentials configured · Edit to reset</span>
                     </div>
                   </div>
                   <div className="flex items-center gap-3">
@@ -2927,21 +3045,29 @@ const Admin = () => {
                         <input 
                           type="text" 
                           required
-                          placeholder="Image URL"
+                          placeholder="Paste direct image URL (https://...)"
                           value={bannerFormData.image}
                           onChange={e => setBannerFormData({...bannerFormData, image: e.target.value})}
+                          onBlur={e => {
+                            const cleaned = normalizeImageUrl(e.target.value);
+                            if (cleaned !== e.target.value) setBannerFormData({...bannerFormData, image: cleaned});
+                          }}
                           className="flex-1 bg-gray-50 border border-gray-100 rounded-xl px-4 py-3 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-primary/20"
                         />
-                        <label className="bg-gray-100 hover:bg-gray-200 text-gray-700 px-4 py-3 rounded-xl cursor-pointer flex items-center justify-center transition-colors">
-                          <ImageIcon size={20} />
+                        <label className="bg-gray-100 hover:bg-gray-200 text-gray-700 px-4 py-3 rounded-xl cursor-pointer flex items-center justify-center transition-colors" title="Upload from device">
+                          <Upload size={18} />
                           <input type="file" className="hidden" accept="image/*,video/mp4" onChange={handleBannerImageUpload} disabled={isUploadingBanner} />
                         </label>
                       </div>
+                      {bannerFormData.type !== 'video' && getImageLinkIssue(bannerFormData.image) && (
+                        <p className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 flex items-start gap-1.5">
+                          <AlertCircle size={14} className="shrink-0 mt-0.5" />
+                          <span>{getImageLinkIssue(bannerFormData.image)}</span>
+                        </p>
+                      )}
                       {isUploadingBanner && <span className="text-[10px] text-primary uppercase font-bold tracking-widest animate-pulse">Uploading...</span>}
                       {bannerFormData.image && (
-                        <div className="w-full h-24 rounded-lg overflow-hidden border border-gray-100 mt-2 bg-gray-50">
-                          <img src={bannerFormData.image} alt="Banner Preview" className="w-full h-full object-contain" />
-                        </div>
+                        <AdminImageThumb url={bannerFormData.image} className="w-full h-24 mt-1" rounded="rounded-xl" />
                       )}
                     </div>
                   </div>
@@ -3092,13 +3218,31 @@ const Admin = () => {
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1.5 block">Image URL (Optional)</label>
-                    <input 
-                      type="text" 
-                      value={categoryFormData.image}
-                      onChange={e => setCategoryFormData({...categoryFormData, image: e.target.value})}
-                      className="w-full bg-gray-50 border border-gray-100 rounded-xl px-4 py-3 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-primary/20"
-                    />
+                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1.5 block">Image URL or Upload</label>
+                    <div className="flex gap-2 items-center">
+                      <input 
+                        type="text" 
+                        placeholder="Paste direct image URL..."
+                        value={categoryFormData.image}
+                        onChange={e => setCategoryFormData({...categoryFormData, image: e.target.value})}
+                        onBlur={e => {
+                          const cleaned = normalizeImageUrl(e.target.value);
+                          if (cleaned !== e.target.value) setCategoryFormData({...categoryFormData, image: cleaned});
+                        }}
+                        className="flex-1 bg-gray-50 border border-gray-100 rounded-xl px-4 py-3 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-primary/20"
+                      />
+                      <label className="bg-gray-100 hover:bg-gray-200 text-gray-700 p-3 rounded-xl cursor-pointer flex items-center justify-center" title="Upload image">
+                        <Upload size={18} />
+                        <input type="file" className="hidden" accept="image/*" onChange={e => handleCategoryImageUpload(e)} disabled={isUploadingCategoryImg} />
+                      </label>
+                      <AdminImageThumb url={categoryFormData.image} />
+                    </div>
+                    {getImageLinkIssue(categoryFormData.image) && (
+                      <p className="mt-1.5 text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 flex items-start gap-1.5">
+                        <AlertCircle size={14} className="shrink-0 mt-0.5" />
+                        <span>{getImageLinkIssue(categoryFormData.image)}</span>
+                      </p>
+                    )}
                   </div>
 
                   <div className="pt-4 border-t border-gray-100">
@@ -3141,17 +3285,37 @@ const Admin = () => {
                               <Trash2 size={14} />
                             </button>
                           </div>
-                          <input 
-                            type="text" 
-                            placeholder="Sub-category image URL"
-                            value={sub.image}
-                            onChange={e => {
-                              const newSubs = [...categoryFormData.subCategories];
-                              newSubs[idx].image = e.target.value;
-                              setCategoryFormData({...categoryFormData, subCategories: newSubs});
-                            }}
-                            className="w-full bg-white border border-gray-100 rounded-xl px-4 py-2 text-[10px] font-bold outline-none"
-                          />
+                          <div className="flex gap-2 items-center">
+                            <input 
+                              type="text" 
+                              placeholder="Sub-category image URL"
+                              value={sub.image}
+                              onChange={e => {
+                                const newSubs = [...categoryFormData.subCategories];
+                                newSubs[idx].image = e.target.value;
+                                setCategoryFormData({...categoryFormData, subCategories: newSubs});
+                              }}
+                              onBlur={e => {
+                                const cleaned = normalizeImageUrl(e.target.value);
+                                if (cleaned !== e.target.value) {
+                                  const newSubs = [...categoryFormData.subCategories];
+                                  newSubs[idx].image = cleaned;
+                                  setCategoryFormData({...categoryFormData, subCategories: newSubs});
+                                }
+                              }}
+                              className="flex-1 bg-white border border-gray-100 rounded-xl px-4 py-2 text-[10px] font-bold outline-none"
+                            />
+                            <label className="bg-white border border-gray-200 hover:bg-gray-100 text-gray-700 p-2 rounded-lg cursor-pointer" title="Upload image">
+                              <Upload size={14} />
+                              <input type="file" className="hidden" accept="image/*" onChange={e => handleCategoryImageUpload(e, idx)} disabled={isUploadingCategoryImg} />
+                            </label>
+                            <AdminImageThumb url={sub.image} className="w-8 h-8" rounded="rounded-lg" />
+                          </div>
+                          {getImageLinkIssue(sub.image) && (
+                            <p className="text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+                              {getImageLinkIssue(sub.image)}
+                            </p>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -3782,19 +3946,42 @@ const Admin = () => {
                   </div>
 
                   <div>
-                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1.5 block">Main Image URL</label>
-                    <div className="flex gap-2">
+                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1.5 block">
+                      Main Image URL or Upload
+                    </label>
+                    <div className="flex gap-2 items-center">
                       <input 
                         type="text" 
                         required
+                        placeholder="Paste direct image link or upload"
                         value={formData.image}
                         onChange={e => setFormData({...formData, image: e.target.value})}
-                        className="w-full bg-gray-50 border border-gray-100 rounded-xl px-4 py-3 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-primary/20"
+                        onBlur={e => {
+                          const cleaned = normalizeImageUrl(e.target.value);
+                          if (cleaned !== e.target.value) setFormData({...formData, image: cleaned});
+                        }}
+                        className="flex-1 bg-gray-50 border border-gray-100 rounded-xl px-4 py-3 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-primary/20"
                       />
-                      <div className="w-11 h-11 bg-gray-100 rounded-xl flex items-center justify-center text-gray-400 flex-shrink-0">
-                        {formData.image ? <img src={formData.image} className="w-full h-full object-cover rounded-xl" /> : <ImageIcon size={20} />}
-                      </div>
+                      <label className="bg-gray-100 hover:bg-gray-200 text-gray-700 w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0 cursor-pointer" title="Upload from phone">
+                        <Upload size={18} />
+                        <input type="file" className="hidden" accept="image/*" onChange={e => handleProductImageUpload(e)} disabled={isUploadingProductImg} />
+                      </label>
+                      <AdminImageThumb url={formData.image} className="w-11 h-11" rounded="rounded-xl" />
                     </div>
+                    {isUploadingProductImg && (
+                      <p className="mt-1 text-[10px] font-bold text-accent uppercase tracking-wider animate-pulse">Uploading photo...</p>
+                    )}
+                    {getImageLinkIssue(formData.image) && (
+                      <p className="mt-2 text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 flex items-start gap-2 leading-snug">
+                        <AlertCircle size={14} className="shrink-0 mt-0.5 text-amber-600" />
+                        <span>{getImageLinkIssue(formData.image)}</span>
+                      </p>
+                    )}
+                    {!getImageLinkIssue(formData.image) && formData.image && normalizeImageUrl(formData.image) !== formData.image.trim() && (
+                      <p className="mt-1.5 text-[10px] font-semibold text-emerald-700">
+                        Direct image link detected — will auto-clean when you save.
+                      </p>
+                    )}
                   </div>
 
                   <div>
@@ -3812,31 +3999,54 @@ const Admin = () => {
                       </button>
                     </label>
                     <div className="space-y-2">
-                      {(formData.images || []).map((img, idx) => (
-                        <div key={idx} className="flex gap-2 items-center bg-gray-50 p-2 rounded-xl border border-gray-100">
-                          <input 
-                            type="text" 
-                            placeholder="Image URL"
-                            value={img}
-                            onChange={e => {
-                              const newImages = [...(formData.images || [])];
-                              newImages[idx] = e.target.value;
-                              setFormData({...formData, images: newImages});
-                            }}
-                            className="flex-1 bg-white border border-gray-100 rounded-lg px-3 py-2 text-xs font-bold focus:outline-none"
-                          />
-                          <button 
-                            type="button"
-                            onClick={() => {
-                              const newImages = (formData.images || []).filter((_, i) => i !== idx);
-                              setFormData({...formData, images: newImages});
-                            }}
-                            className="text-red-500 p-1"
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </div>
-                      ))}
+                      {(formData.images || []).map((img, idx) => {
+                        const issue = getImageLinkIssue(img);
+                        return (
+                          <div key={idx} className="bg-gray-50 p-2 rounded-xl border border-gray-100 space-y-1.5">
+                            <div className="flex gap-2 items-center">
+                              <input 
+                                type="text" 
+                                placeholder="Direct image URL or upload"
+                                value={img}
+                                onChange={e => {
+                                  const newImages = [...(formData.images || [])];
+                                  newImages[idx] = e.target.value;
+                                  setFormData({...formData, images: newImages});
+                                }}
+                                onBlur={e => {
+                                  const cleaned = normalizeImageUrl(e.target.value);
+                                  if (cleaned !== e.target.value) {
+                                    const newImages = [...(formData.images || [])];
+                                    newImages[idx] = cleaned;
+                                    setFormData({...formData, images: newImages});
+                                  }
+                                }}
+                                className="flex-1 bg-white border border-gray-100 rounded-lg px-3 py-2 text-xs font-bold focus:outline-none"
+                              />
+                              <label className="bg-white border border-gray-200 hover:bg-gray-100 text-gray-700 p-2 rounded-lg cursor-pointer shrink-0" title="Upload photo">
+                                <Upload size={14} />
+                                <input type="file" className="hidden" accept="image/*" onChange={e => handleProductImageUpload(e, idx)} disabled={isUploadingProductImg} />
+                              </label>
+                              <AdminImageThumb url={img} className="w-8 h-8" rounded="rounded-lg" />
+                              <button 
+                                type="button"
+                                onClick={() => {
+                                  const newImages = (formData.images || []).filter((_, i) => i !== idx);
+                                  setFormData({...formData, images: newImages});
+                                }}
+                                className="text-red-500 p-1 shrink-0"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                            {issue && (
+                              <p className="text-[10px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 leading-snug">
+                                {issue}
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
 

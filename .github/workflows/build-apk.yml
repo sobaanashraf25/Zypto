@@ -119,7 +119,16 @@ jobs:
           npm run build:user
           npx cap sync android
           chmod +x android/gradlew
-          (cd android && ./gradlew clean assembleRelease --no-daemon)
+          set -o pipefail
+          if ! (cd android && ./gradlew clean assembleRelease --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/gradle-user.log"); then
+            {
+              echo "### Customer APK Gradle Failure"
+              echo '```text'
+              tail -n 120 "$RUNNER_TEMP/gradle-user.log"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
           mkdir -p artifacts
           if [ -f android/app/build/outputs/apk/release/app-release.apk ]; then
             cp android/app/build/outputs/apk/release/app-release.apk artifacts/zypto-customer-signed.apk
@@ -154,7 +163,17 @@ jobs:
           EOF
           npm run build:delivery
           npx cap sync android
-          (cd android && ./gradlew clean assembleRelease --no-daemon)
+          set -o pipefail
+          if ! (cd android && ./gradlew clean assembleRelease --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/gradle-delivery.log"); then
+            {
+              echo "### Delivery APK Gradle Failure"
+              echo '```text'
+              tail -n 120 "$RUNNER_TEMP/gradle-delivery.log"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          mkdir -p artifacts
           if [ -f android/app/build/outputs/apk/release/app-release.apk ]; then
             cp android/app/build/outputs/apk/release/app-release.apk artifacts/zypto-delivery-signed.apk
           else

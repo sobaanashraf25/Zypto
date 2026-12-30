@@ -159,14 +159,9 @@ const Checkout: React.FC = () => {
   const finalCouponId = appliedCoupon?.id || couponId;
 
   const completeOrderPlacement = async () => {
-    console.log('--- ENTERING completeOrderPlacement ---');
-    
-    // 1. Double check authentication
     const currentUserId = user?.uid || profile?.uid;
-    console.log('User check:', { currentUserId, userAvailable: !!user });
     
     if (!currentUserId || !user) {
-      console.error('Auth check failed in completeOrderPlacement');
       toast.error('Authentication session lost. Please login again.');
       setIsPlacing(false);
       navigate('/login', { state: { from: location } });
@@ -175,7 +170,6 @@ const Checkout: React.FC = () => {
 
     setIsPlacing(true);
     try {
-      console.log('Preparing order data...');
       if (cart.length === 0) throw new Error('Cart is empty');
       if (!address || !address.trim()) throw new Error('Delivery address is required');
       if (!phone || !phone.trim()) throw new Error('Phone number is required');
@@ -191,7 +185,6 @@ const Checkout: React.FC = () => {
       }, {});
 
       const shopIds = Object.keys(itemsByShop);
-      console.log('Total unique shops in order:', shopIds.length);
 
       const createdOrders = [];
       const shopLogo = shopSettings?.logoImage || '';
@@ -304,7 +297,6 @@ const Checkout: React.FC = () => {
           updatedAt: serverTimestamp(),
         };
 
-        console.log('Attempting Firestore write for shop:', sId);
         const docRef = await addDoc(collection(db, 'orders'), subOrderData);
         const newOrderId = docRef.id;
         const fullOrder = { ...subOrderData, id: newOrderId } as Order;
@@ -321,7 +313,6 @@ const Checkout: React.FC = () => {
            console.error('Unified email error:', err);
         }
 
-        console.log('SUCCESS: Order created in Firestore with ID:', newOrderId);
       } // end shop loop
 
       setOrderId(createdOrders[0].id);
@@ -350,8 +341,6 @@ const Checkout: React.FC = () => {
         }
       }
 
-      // Remaining cleanup logic...
-      console.log('Updating coupon counts if applicable...');
       if (finalCouponId && !finalCouponId.startsWith('reward-')) {
         await updateDoc(doc(db, 'coupons', finalCouponId), {
           usedCount: increment(1),
@@ -361,12 +350,10 @@ const Checkout: React.FC = () => {
 
       const hasSubInCart = cart.some(item => item.id === 'zypto-gold-sub') || isProAdded;
       if (hasSubInCart) {
-        console.log('Processing subscription purchase...');
         await buySubscription();
       }
 
       if (finalCouponCode && profile?.uid) {
-        console.log('Updating user usedCoupons...');
         const currentUsed = profile.usedCoupons || [];
         if (!currentUsed.includes(finalCouponCode)) {
           await updateDoc(doc(db, 'users', profile.uid), {
@@ -382,12 +369,10 @@ const Checkout: React.FC = () => {
       if (trimmedPhone && (!profile?.phone || profile.phone !== trimmedPhone)) updates.phone = trimmedPhone;
       
       if (Object.keys(updates).length > 0 && profile?.uid) {
-        console.log('Updating user profile with new contact info...', updates);
         await updateDoc(doc(db, 'users', profile.uid), updates);
       }
 
       if (donationAmount > 0) {
-        console.log('Adding donation to settings array...');
         try {
           const donorEntry = {
             id: Date.now().toString(),
@@ -404,7 +389,6 @@ const Checkout: React.FC = () => {
         }
       }
 
-      console.log('Setting final success state...');
       if (createdOrders.length > 0) {
         setOrderId(createdOrders[0].id);
       }
@@ -437,7 +421,6 @@ const Checkout: React.FC = () => {
       });
     } finally {
       setIsPlacing(false);
-      console.log('--- COMPLETED completeOrderPlacement ---');
     }
   };
 

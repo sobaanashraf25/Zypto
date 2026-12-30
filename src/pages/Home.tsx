@@ -1,14 +1,15 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { ChevronRight, ChevronLeft, Store, MapPin } from 'lucide-react';
+import { ChevronRight, ChevronLeft, Search, Store, MapPin } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAppContext } from '../context/AppContext';
 import FoodCard from '../components/FoodCard';
 import { cn } from '../lib/utils';
 import { filterItemsByNearbyShops, getNearbyShops } from '../lib/shops';
+import { getCardImageUrl, normalizeImageUrl } from '../lib/imageQuality';
 
 const FALLBACK_CAT_IMG =
-  'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=300&q=80';
+  'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=480&q=85';
 
 const Home: React.FC = () => {
   const navigate = useNavigate();
@@ -24,6 +25,7 @@ const Home: React.FC = () => {
 
   const isHindi = language === 'hindi';
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [selectedSubCategory, setSelectedSubCategory] = useState<string | null>(null);
   const [selectedShopId, setSelectedShopId] = useState<string | null>(null);
   const [activeBannerIdx, setActiveBannerIdx] = useState(0);
   const bannerScrollRef = useRef<HTMLDivElement>(null);
@@ -48,10 +50,19 @@ const Home: React.FC = () => {
     [dbBanners]
   );
 
+  const categorySubCats = useMemo(() => {
+    const subs = activeCategory?.subCategories;
+    return Array.isArray(subs) ? subs.filter((s: any) => s?.name) : [];
+  }, [activeCategory]);
+
   const categoryItems = useMemo(() => {
     if (!selectedCategory) return nearbyItems;
-    return nearbyItems.filter((item: any) => item.categoryId === selectedCategory);
-  }, [nearbyItems, selectedCategory]);
+    return nearbyItems.filter((item: any) => {
+      if (item.categoryId !== selectedCategory) return false;
+      if (selectedSubCategory && item.subCategoryId !== selectedSubCategory) return false;
+      return true;
+    });
+  }, [nearbyItems, selectedCategory, selectedSubCategory]);
 
   // Group horizontal Blinkit-style shelves by category (only non-empty categories)
   const categoryShelves = useMemo(() => {
@@ -61,8 +72,14 @@ const Home: React.FC = () => {
         items: nearbyItems.filter((item: any) => item.categoryId === cat.id && item.stock !== 0),
       }))
       .filter((shelf: any) => shelf.items.length > 0)
-      .slice(0, 4);
+      .slice(0, 6);
   }, [dbCategories, nearbyItems]);
+
+  const openCategory = (catId: string) => {
+    setSelectedCategory(catId);
+    setSelectedSubCategory(null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const handleBannerScroll = () => {
     const el = bannerScrollRef.current;
@@ -73,16 +90,16 @@ const Home: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="pb-32 min-h-screen bg-bg-main max-w-md mx-auto p-4 space-y-5">
+      <div className="pb-32 min-h-screen bg-white max-w-md mx-auto p-4 space-y-5">
         <div className="h-36 rounded-2xl bg-bg-sub animate-pulse" />
         <div className="grid grid-cols-4 gap-3">
           {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
-            <div key={i} className="h-20 rounded-xl bg-bg-sub animate-pulse" />
+            <div key={i} className="h-20 rounded-2xl bg-bg-sub animate-pulse" />
           ))}
         </div>
         <div className="grid grid-cols-2 gap-3">
           {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="h-48 rounded-xl bg-bg-sub animate-pulse" />
+            <div key={i} className="h-52 rounded-2xl bg-bg-sub animate-pulse" />
           ))}
         </div>
       </div>
@@ -90,7 +107,7 @@ const Home: React.FC = () => {
   }
 
   return (
-    <div className="pb-44 min-h-screen relative bg-bg-card max-w-md mx-auto px-4 pt-3 space-y-6">
+    <div className="pb-44 min-h-screen relative bg-white max-w-md mx-auto overflow-x-clip">
       <AnimatePresence mode="wait">
         {!selectedCategory ? (
           <motion.div
@@ -99,38 +116,110 @@ const Home: React.FC = () => {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.2, ease: 'easeOut' }}
-            className="space-y-6"
+            className="px-4 pt-3 space-y-6"
           >
-            {/* Real Admin Banner Carousel with subtle dot indicator */}
+            {/* Clickable Admin Banners */}
             {activeBanners.length > 0 && (
               <div className="space-y-2">
                 <div
                   ref={bannerScrollRef}
                   onScroll={handleBannerScroll}
-                  className="flex gap-3 overflow-x-auto hide-scrollbar -mx-4 px-4 snap-x snap-mandatory"
+                  className="flex gap-3 overflow-x-auto hide-scrollbar -mx-4 px-4 snap-x snap-mandatory scroll-smooth"
                 >
-                  {activeBanners.map((banner: any) => (
-                    <div
-                      key={banner.id}
-                      className="shrink-0 w-full snap-center rounded-2xl overflow-hidden border border-border-subtle shadow-soft aspect-[21/9] bg-bg-sub"
-                    >
-                      <img
-                        src={banner.image}
-                        alt={banner.title || 'Offer'}
-                        className="w-full h-full object-cover"
-                        referrerPolicy="no-referrer"
-                      />
-                    </div>
-                  ))}
+                  {activeBanners.map((banner: any) => {
+                    const rawLink = typeof banner.link === 'string' ? banner.link.trim() : '';
+                    const isInternal = rawLink.startsWith('/');
+                    const isExternal = /^https?:\/\//i.test(rawLink);
+                    const hasText = Boolean(banner.title || banner.subtitle);
+                    const bannerImg = getCardImageUrl(normalizeImageUrl(banner.image)) || banner.image;
+                    const cardClass = cn(
+                      'relative block shrink-0 w-full snap-center rounded-2xl overflow-hidden border border-[#EAECEF] shadow-sm aspect-[21/9] bg-[#F3F7FA]',
+                      (isInternal || isExternal) && 'cursor-pointer active:scale-[0.99] transition-transform'
+                    );
+                    const inner = (
+                      <>
+                        <img
+                          src={bannerImg}
+                          alt={banner.title || 'Offer'}
+                          className="w-full h-full object-cover"
+                          referrerPolicy="no-referrer"
+                          onError={(e) => {
+                            const raw = normalizeImageUrl(banner.image);
+                            if (raw && e.currentTarget.src !== raw) {
+                              e.currentTarget.src = raw;
+                            } else if (e.currentTarget.src !== FALLBACK_CAT_IMG) {
+                              e.currentTarget.src = FALLBACK_CAT_IMG;
+                            }
+                          }}
+                        />
+                        {hasText && (
+                          <div className="absolute inset-0 bg-gradient-to-r from-black/70 via-black/30 to-transparent flex flex-col justify-end p-4 text-left">
+                            {banner.title && (
+                              <p className="text-white text-base font-extrabold leading-tight max-w-[78%] line-clamp-2">
+                                {banner.title}
+                              </p>
+                            )}
+                            {banner.subtitle && (
+                              <p className="text-white/85 text-[11px] font-medium mt-0.5 max-w-[78%] line-clamp-1">
+                                {banner.subtitle}
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </>
+                    );
+                    if (isExternal) {
+                      return (
+                        <a
+                          key={banner.id}
+                          href={rawLink}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={cardClass}
+                        >
+                          {inner}
+                        </a>
+                      );
+                    }
+                    return (
+                      <div
+                        key={banner.id}
+                        role={isInternal ? 'button' : undefined}
+                        tabIndex={isInternal ? 0 : undefined}
+                        onClick={isInternal ? () => navigate(rawLink) : undefined}
+                        onKeyDown={
+                          isInternal
+                            ? (e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  navigate(rawLink);
+                                }
+                              }
+                            : undefined
+                        }
+                        className={cardClass}
+                      >
+                        {inner}
+                      </div>
+                    );
+                  })}
                 </div>
                 {activeBanners.length > 1 && (
                   <div className="flex justify-center gap-1.5">
                     {activeBanners.map((_: any, idx: number) => (
-                      <span
+                      <button
                         key={idx}
+                        type="button"
+                        aria-label={`Go to banner ${idx + 1}`}
+                        onClick={() => {
+                          const el = bannerScrollRef.current;
+                          if (!el) return;
+                          el.scrollTo({ left: idx * el.clientWidth, behavior: 'smooth' });
+                          setActiveBannerIdx(idx);
+                        }}
                         className={cn(
                           'h-1.5 rounded-full transition-all duration-300',
-                          idx === activeBannerIdx ? 'w-4 bg-text-primary' : 'w-1.5 bg-border-strong'
+                          idx === activeBannerIdx ? 'w-4 bg-[#1F1F1F]' : 'w-1.5 bg-[#D1D5DB]'
                         )}
                       />
                     ))}
@@ -139,71 +228,74 @@ const Home: React.FC = () => {
               </div>
             )}
 
-            {/* Shop by Category — Clean 4-column Blinkit Grid with subtle stagger */}
+            {/* Blinkit-style 4-Column Category Tile Grid */}
             {dbCategories.length > 0 && (
               <section className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <h2 className="text-[15px] font-bold text-text-primary">
-                    {isHindi ? 'श्रेणी चुनें' : 'Shop by category'}
+                  <h2 className="text-[17px] font-extrabold text-[#1F1F1F] tracking-tight">
+                    {isHindi ? 'श्रेणी के अनुसार खरीदें' : 'Shop by category'}
                   </h2>
                   <button
                     type="button"
                     onClick={() => navigate('/search')}
-                    className="text-xs font-semibold text-accent"
+                    className="text-xs font-bold text-[#0C831F]"
                   >
-                    {isHindi ? 'सभी देखें' : 'See all'}
+                    {isHindi ? 'सभी देखें' : 'see all'}
                   </button>
                 </div>
-                <div className="grid grid-cols-4 gap-2.5">
-                  {dbCategories.slice(0, 8).map((cat: any, idx: number) => (
-                    <motion.button
-                      key={cat.id}
-                      type="button"
-                      initial={{ opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.22, delay: Math.min(idx * 0.03, 0.2) }}
-                      whileTap={{ scale: 0.94 }}
-                      onClick={() => {
-                        setSelectedCategory(cat.id);
-                        window.scrollTo({ top: 0, behavior: 'smooth' });
-                      }}
-                      className="flex flex-col items-center gap-1.5 group"
-                    >
-                      <div className="w-full aspect-square rounded-xl bg-bg-sub border border-border-subtle/80 p-1.5 overflow-hidden">
-                        <img
-                          src={cat.image || FALLBACK_CAT_IMG}
-                          alt={cat.name}
-                          className="w-full h-full object-contain rounded-lg transition-transform duration-200 group-hover:scale-105"
-                          referrerPolicy="no-referrer"
-                          loading="lazy"
-                          onError={(e) => {
-                            if (e.currentTarget.src !== FALLBACK_CAT_IMG) {
-                              e.currentTarget.src = FALLBACK_CAT_IMG;
-                            }
-                          }}
-                        />
-                      </div>
-                      <span className="text-[11px] font-medium text-text-primary text-center leading-tight line-clamp-2">
-                        {cat.name}
-                      </span>
-                    </motion.button>
-                  ))}
+                <div className="grid grid-cols-4 gap-x-2.5 gap-y-4">
+                  {dbCategories.slice(0, 12).map((cat: any, idx: number) => {
+                    const catImg = getCardImageUrl(normalizeImageUrl(cat.image)) || FALLBACK_CAT_IMG;
+                    return (
+                      <motion.button
+                        key={cat.id}
+                        type="button"
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.2, delay: Math.min(idx * 0.02, 0.16) }}
+                        whileTap={{ scale: 0.94 }}
+                        onClick={() => openCategory(cat.id)}
+                        className="flex flex-col items-center gap-1.5 group"
+                      >
+                        <div className="w-full aspect-square rounded-2xl bg-[#EEF4F8] p-2 overflow-hidden flex items-center justify-center">
+                          <img
+                            src={catImg}
+                            alt={cat.name}
+                            className="w-full h-full object-contain rounded-xl transition-transform duration-200 group-hover:scale-105"
+                            referrerPolicy="no-referrer"
+                            loading="lazy"
+                            onError={(e) => {
+                              const raw = normalizeImageUrl(cat.image);
+                              if (raw && e.currentTarget.src !== raw) {
+                                e.currentTarget.src = raw;
+                              } else if (e.currentTarget.src !== FALLBACK_CAT_IMG) {
+                                e.currentTarget.src = FALLBACK_CAT_IMG;
+                              }
+                            }}
+                          />
+                        </div>
+                        <span className="text-[11px] font-semibold text-[#1F1F1F] text-center leading-tight line-clamp-2 min-h-[2.4em]">
+                          {cat.name}
+                        </span>
+                      </motion.button>
+                    );
+                  })}
                 </div>
               </section>
             )}
 
-            {/* Subtle Nearby Connected Shops Filter Strip */}
+            {/* Connected Nearby Shops Filter Strip */}
             {nearbyShops.length > 0 && (
               <section className="space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <h2 className="text-[15px] font-bold text-text-primary">
+                  <h2 className="text-[15px] font-extrabold text-[#1F1F1F]">
                     {isHindi ? 'पास की दुकानें' : 'Nearby shops'}
                   </h2>
                   {selectedShopId && (
                     <button
                       type="button"
                       onClick={() => setSelectedShopId(null)}
-                      className="text-xs font-semibold text-accent"
+                      className="text-xs font-bold text-[#0C831F]"
                     >
                       {isHindi ? 'सभी दिखाएं' : 'Clear'}
                     </button>
@@ -215,10 +307,10 @@ const Home: React.FC = () => {
                     whileTap={{ scale: 0.95 }}
                     onClick={() => setSelectedShopId(null)}
                     className={cn(
-                      'shrink-0 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors',
+                      'shrink-0 px-3 py-1.5 rounded-lg border text-xs font-bold transition-colors',
                       !selectedShopId
-                        ? 'bg-accent text-white border-accent'
-                        : 'bg-bg-card text-text-secondary border-border-subtle'
+                        ? 'bg-[#0C831F] text-white border-[#0C831F]'
+                        : 'bg-white text-[#4B5563] border-[#E5E7EB]'
                     )}
                   >
                     {isHindi ? 'सभी' : 'All'} ({nearbyShops.length})
@@ -232,10 +324,10 @@ const Home: React.FC = () => {
                         whileTap={{ scale: 0.95 }}
                         onClick={() => setSelectedShopId(isSelected ? null : shop.id)}
                         className={cn(
-                          'shrink-0 px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-colors max-w-[180px]',
+                          'shrink-0 px-3 py-1.5 rounded-lg border text-xs font-bold flex items-center gap-1.5 transition-colors max-w-[180px]',
                           isSelected
-                            ? 'bg-accent text-white border-accent'
-                            : 'bg-bg-card text-text-primary border-border-subtle'
+                            ? 'bg-[#0C831F] text-white border-[#0C831F]'
+                            : 'bg-white text-[#1F1F1F] border-[#E5E7EB]'
                         )}
                       >
                         <Store size={12} className="shrink-0 opacity-75" />
@@ -243,8 +335,8 @@ const Home: React.FC = () => {
                         {shop.distanceKm !== null && (
                           <span
                             className={cn(
-                              'text-[10px] font-normal shrink-0 flex items-center gap-0.5',
-                              isSelected ? 'text-white/80' : 'text-text-muted'
+                              'text-[10px] font-medium shrink-0 flex items-center gap-0.5 tabular-nums',
+                              isSelected ? 'text-white/85' : 'text-[#6B7280]'
                             )}
                           >
                             <MapPin size={9} />
@@ -261,26 +353,23 @@ const Home: React.FC = () => {
             {/* Blinkit-style Horizontal Category Shelves */}
             {!selectedShopId &&
               categoryShelves.map(({ cat, items }: any) => (
-                <section key={cat.id} className="space-y-2.5">
+                <section key={cat.id} className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <h2 className="text-[15px] font-bold text-text-primary truncate pr-2">
+                    <h2 className="text-[16px] font-extrabold text-[#1F1F1F] truncate pr-2">
                       {cat.name}
                     </h2>
                     <button
                       type="button"
-                      onClick={() => {
-                        setSelectedCategory(cat.id);
-                        window.scrollTo({ top: 0, behavior: 'smooth' });
-                      }}
-                      className="text-xs font-semibold text-accent shrink-0 flex items-center gap-0.5"
+                      onClick={() => openCategory(cat.id)}
+                      className="text-xs font-bold text-[#0C831F] shrink-0 flex items-center gap-0.5"
                     >
-                      {isHindi ? 'सभी' : 'See all'}
-                      <ChevronRight size={14} />
+                      {isHindi ? 'सभी' : 'see all'}
+                      <ChevronRight size={14} strokeWidth={2.5} />
                     </button>
                   </div>
-                  <div className="flex gap-2.5 overflow-x-auto pb-1 hide-scrollbar -mx-4 px-4">
+                  <div className="flex gap-2.5 overflow-x-auto pb-1 hide-scrollbar -mx-4 px-4 items-stretch">
                     {items.slice(0, 8).map((item: any) => (
-                      <div key={item.id} className="w-[144px] shrink-0">
+                      <div key={item.id} className="w-[152px] shrink-0">
                         <FoodCard item={item} compact />
                       </div>
                     ))}
@@ -291,7 +380,7 @@ const Home: React.FC = () => {
             {/* Complete Product Grid */}
             <section className="space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="text-[15px] font-bold text-text-primary">
+                <h2 className="text-[16px] font-extrabold text-[#1F1F1F]">
                   {selectedShopId
                     ? nearbyShops.find((s) => s.id === selectedShopId)?.name ||
                       (isHindi ? 'दुकान का सामान' : 'Shop items')
@@ -299,15 +388,15 @@ const Home: React.FC = () => {
                     ? 'आपके पास उपलब्ध'
                     : 'Available near you'}
                 </h2>
-                <span className="text-[11px] font-medium text-text-muted">
+                <span className="text-[11px] font-semibold text-[#6B7280] tabular-nums">
                   {nearbyItems.length} {isHindi ? 'आइटम' : 'items'}
                 </span>
               </div>
 
               {nearbyItems.length === 0 ? (
-                <div className="bg-bg-sub rounded-2xl p-8 text-center border border-border-subtle">
-                  <Store size={28} className="text-text-muted mx-auto mb-2 opacity-50" />
-                  <p className="text-sm font-semibold text-text-primary">
+                <div className="bg-[#F7F9FB] rounded-2xl p-8 text-center border border-[#EAECEF]">
+                  <Store size={28} className="text-[#9CA3AF] mx-auto mb-2" />
+                  <p className="text-sm font-bold text-[#1F1F1F]">
                     {isHindi
                       ? 'अभी पास में कोई सामान उपलब्ध नहीं है'
                       : 'No items available nearby right now'}
@@ -316,14 +405,14 @@ const Home: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setSelectedShopId(null)}
-                      className="mt-3 px-4 py-1.5 bg-accent text-white rounded-lg text-xs font-bold"
+                      className="mt-3 px-4 py-2 bg-[#0C831F] text-white rounded-xl text-xs font-bold"
                     >
                       {isHindi ? 'सभी दुकानें देखें' : 'Show all shops'}
                     </button>
                   )}
                 </div>
               ) : (
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 gap-2.5 items-stretch">
                   {nearbyItems.map((item: any) => (
                     <FoodCard key={item.id} item={item} />
                   ))}
@@ -332,49 +421,218 @@ const Home: React.FC = () => {
             </section>
           </motion.div>
         ) : (
+          /* Blinkit Two-Pane Category Browser (Left vertical rail + Right 2-column grid) */
           <motion.div
             key="category-view"
             initial={{ opacity: 0, x: 14 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -14 }}
             transition={{ duration: 0.2, ease: 'easeOut' }}
-            className="space-y-4"
+            className="flex flex-col min-h-[calc(100dvh-110px)]"
           >
-            <div className="flex items-center gap-3">
+            {/* Sticky Category Title Bar */}
+            <div className="sticky top-0 z-20 bg-white border-b border-[#EAECEF] px-3 py-2.5 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedCategory(null);
+                    setSelectedSubCategory(null);
+                  }}
+                  aria-label="Back to home"
+                  className="p-2 rounded-xl bg-[#F3F4F6] text-[#1F1F1F] active:scale-95 transition-transform shrink-0"
+                >
+                  <ChevronLeft size={18} strokeWidth={2.5} />
+                </button>
+                <h2 className="text-[15px] font-extrabold text-[#1F1F1F] truncate">
+                  {activeCategory?.name || (isHindi ? 'सामान' : 'Items')}
+                </h2>
+              </div>
               <button
                 type="button"
-                onClick={() => setSelectedCategory(null)}
-                className="p-2 rounded-xl bg-bg-sub border border-border-subtle text-text-primary active:scale-95 transition-transform"
+                onClick={() => navigate('/search')}
+                aria-label="Search products"
+                className="p-2 rounded-xl text-[#1F1F1F] hover:bg-[#F3F4F6] shrink-0"
               >
-                <ChevronLeft size={18} />
+                <Search size={18} strokeWidth={2.2} />
               </button>
-              <h2 className="text-base font-bold text-text-primary truncate">
-                {activeCategory?.name || (isHindi ? 'सामान' : 'Items')}
-              </h2>
             </div>
 
-            {categoryItems.length === 0 ? (
-              <div className="bg-bg-sub rounded-2xl p-8 text-center border border-border-subtle">
-                <p className="text-sm font-medium text-text-secondary">
-                  {isHindi
-                    ? 'इस श्रेणी में अभी सामान नहीं है'
-                    : 'No items in this category yet'}
-                </p>
+            {/* Split Pane: Left Rail + Right 2-Column Product Grid */}
+            <div className="flex flex-1 min-h-0">
+              {/* Left Vertical Thumbnail Rail */}
+              <aside className="w-[84px] shrink-0 bg-[#F7F9FB] border-r border-[#EAECEF] overflow-y-auto hide-scrollbar py-2">
+                {categorySubCats.length > 0 ? (
+                  <>
+                    {/* "All" item in selected category */}
+                    <button
+                      type="button"
+                      onClick={() => setSelectedSubCategory(null)}
+                      className={cn(
+                        'w-full px-1.5 py-2.5 flex flex-col items-center gap-1 relative transition-colors',
+                        !selectedSubCategory ? 'bg-white' : 'hover:bg-white/60'
+                      )}
+                    >
+                      {!selectedSubCategory && (
+                        <span className="absolute right-0 top-2 bottom-2 w-[3.5px] rounded-l-full bg-[#0C831F]" />
+                      )}
+                      <div
+                        className={cn(
+                          'w-12 h-12 rounded-xl p-1 flex items-center justify-center overflow-hidden transition-all',
+                          !selectedSubCategory ? 'bg-[#E9F7EC] ring-1 ring-[#0C831F]/30' : 'bg-[#EEF2F6]'
+                        )}
+                      >
+                        <img
+                          src={getCardImageUrl(normalizeImageUrl(activeCategory?.image)) || FALLBACK_CAT_IMG}
+                          alt="All"
+                          className="w-full h-full object-contain rounded-lg"
+                          referrerPolicy="no-referrer"
+                          onError={(e) => {
+                            if (e.currentTarget.src !== FALLBACK_CAT_IMG) e.currentTarget.src = FALLBACK_CAT_IMG;
+                          }}
+                        />
+                      </div>
+                      <span
+                        className={cn(
+                          'text-[10.5px] leading-tight text-center line-clamp-2',
+                          !selectedSubCategory ? 'font-extrabold text-[#1F1F1F]' : 'font-medium text-[#4B5563]'
+                        )}
+                      >
+                        {isHindi ? 'सभी' : 'All'}
+                      </span>
+                    </button>
+
+                    {/* Sub-Categories */}
+                    {categorySubCats.map((sub: any) => {
+                      const active = selectedSubCategory === sub.id;
+                      const subImg = getCardImageUrl(normalizeImageUrl(sub.image || activeCategory?.image)) || FALLBACK_CAT_IMG;
+                      return (
+                        <button
+                          key={sub.id}
+                          type="button"
+                          onClick={() => setSelectedSubCategory(sub.id)}
+                          className={cn(
+                            'w-full px-1.5 py-2.5 flex flex-col items-center gap-1 relative transition-colors',
+                            active ? 'bg-white' : 'hover:bg-white/60'
+                          )}
+                        >
+                          {active && (
+                            <span className="absolute right-0 top-2 bottom-2 w-[3.5px] rounded-l-full bg-[#0C831F]" />
+                          )}
+                          <div
+                            className={cn(
+                              'w-12 h-12 rounded-xl p-1 flex items-center justify-center overflow-hidden transition-all',
+                              active ? 'bg-[#E9F7EC] ring-1 ring-[#0C831F]/30' : 'bg-[#EEF2F6]'
+                            )}
+                          >
+                            <img
+                              src={subImg}
+                              alt={sub.name}
+                              className="w-full h-full object-contain rounded-lg"
+                              referrerPolicy="no-referrer"
+                              onError={(e) => {
+                                if (e.currentTarget.src !== FALLBACK_CAT_IMG) e.currentTarget.src = FALLBACK_CAT_IMG;
+                              }}
+                            />
+                          </div>
+                          <span
+                            className={cn(
+                              'text-[10.5px] leading-tight text-center line-clamp-2',
+                              active ? 'font-extrabold text-[#1F1F1F]' : 'font-medium text-[#4B5563]'
+                            )}
+                          >
+                            {sub.name}
+                          </span>
+                        </button>
+                      );
+                    })}
+
+                    <div className="my-2 mx-2.5 border-t border-[#E5E7EB]" />
+                  </>
+                ) : null}
+
+                {/* Sibling Categories for quick switching */}
+                {(dbCategories || []).map((cat: any) => {
+                  if (categorySubCats.length > 0 && cat.id === selectedCategory) return null;
+                  const active = selectedCategory === cat.id && !selectedSubCategory;
+                  const catImg = getCardImageUrl(normalizeImageUrl(cat.image)) || FALLBACK_CAT_IMG;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => openCategory(cat.id)}
+                      className={cn(
+                        'w-full px-1.5 py-2.5 flex flex-col items-center gap-1 relative transition-colors',
+                        active ? 'bg-white' : 'hover:bg-white/60'
+                      )}
+                    >
+                      {active && (
+                        <span className="absolute right-0 top-2 bottom-2 w-[3.5px] rounded-l-full bg-[#0C831F]" />
+                      )}
+                      <div
+                        className={cn(
+                          'w-12 h-12 rounded-xl p-1 flex items-center justify-center overflow-hidden transition-all',
+                          active ? 'bg-[#E9F7EC] ring-1 ring-[#0C831F]/30' : 'bg-[#EEF2F6]'
+                        )}
+                      >
+                        <img
+                          src={catImg}
+                          alt={cat.name}
+                          className="w-full h-full object-contain rounded-lg"
+                          referrerPolicy="no-referrer"
+                          onError={(e) => {
+                            if (e.currentTarget.src !== FALLBACK_CAT_IMG) e.currentTarget.src = FALLBACK_CAT_IMG;
+                          }}
+                        />
+                      </div>
+                      <span
+                        className={cn(
+                          'text-[10.5px] leading-tight text-center line-clamp-2',
+                          active ? 'font-extrabold text-[#1F1F1F]' : 'font-medium text-[#4B5563]'
+                        )}
+                      >
+                        {cat.name}
+                      </span>
+                    </button>
+                  );
+                })}
+              </aside>
+
+              {/* Right 2-Column Product Grid */}
+              <div className="flex-1 min-w-0 p-2.5 bg-white">
+                {categoryItems.length === 0 ? (
+                  <div className="bg-[#F7F9FB] rounded-2xl p-6 text-center border border-[#EAECEF] mt-2">
+                    <p className="text-sm font-semibold text-[#4B5563]">
+                      {isHindi
+                        ? 'इस श्रेणी में अभी सामान नहीं है'
+                        : 'No items in this category yet'}
+                    </p>
+                    {selectedSubCategory && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedSubCategory(null)}
+                        className="mt-3 px-3 py-1.5 bg-[#0C831F] text-white rounded-lg text-xs font-bold"
+                      >
+                        {isHindi ? 'सभी दिखाएं' : 'View all in category'}
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2.5 items-stretch">
+                    {categoryItems.map((item: any, idx: number) => (
+                      <motion.div
+                        key={item.id}
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.16, delay: Math.min(idx * 0.02, 0.14) }}
+                      >
+                        <FoodCard item={item} compact />
+                      </motion.div>
+                    ))}
+                  </div>
+                )}
               </div>
-            ) : (
-              <div className="grid grid-cols-1 gap-2.5">
-                {categoryItems.map((item: any, idx: number) => (
-                  <motion.div
-                    key={item.id}
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.18, delay: Math.min(idx * 0.025, 0.2) }}
-                  >
-                    <FoodCard item={item} horizontal />
-                  </motion.div>
-                ))}
-              </div>
-            )}
+            </div>
           </motion.div>
         )}
       </AnimatePresence>

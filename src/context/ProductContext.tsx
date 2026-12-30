@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { collection, onSnapshot, getDocs, doc, setDoc, updateDoc, deleteDoc, query, orderBy } from 'firebase/firestore';
+import { collection, onSnapshot, getDocs, doc, setDoc, updateDoc, deleteDoc, query, orderBy, limit } from 'firebase/firestore';
 import { db, auth } from '../firebase';
 import { Category, FoodItem, Banner, Coupon, ShopSettings, Review } from '../types';
 import { toast } from 'sonner';
@@ -91,32 +91,26 @@ export const ProductProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (!cancelled) setLoading(false);
     }, 5000);
 
-    // One-time reads for rarely changing catalog metadata to avoid burning Firestore quota
-    getDocs(collection(db, 'categories'))
-      .then((snapshot) => {
-        if (!cancelled) {
-          setCategories(snapshot.docs.map(d => ({ id: d.id, ...d.data() } as Category)));
-        }
-      })
-      .catch((error) => handleFirestoreError(error, OperationType.GET, 'categories'));
+    // Live listeners for small admin-managed storefront collections so admin updates reflect immediately
+    const unsubCats = onSnapshot(query(collection(db, 'categories'), limit(50)), (snapshot) => {
+      if (!cancelled) {
+        setCategories(snapshot.docs.map(d => ({ id: d.id, ...d.data() } as Category)));
+      }
+    }, (error) => handleFirestoreError(error, OperationType.GET, 'categories'));
 
-    getDocs(collection(db, 'banners'))
-      .then((snapshot) => {
-        if (!cancelled) {
-          setBanners(snapshot.docs.map(d => ({ id: d.id, ...d.data() } as Banner)));
-        }
-      })
-      .catch((error) => handleFirestoreError(error, OperationType.GET, 'banners'));
+    const unsubBanners = onSnapshot(query(collection(db, 'banners'), limit(30)), (snapshot) => {
+      if (!cancelled) {
+        setBanners(snapshot.docs.map(d => ({ id: d.id, ...d.data() } as Banner)));
+      }
+    }, (error) => handleFirestoreError(error, OperationType.GET, 'banners'));
 
-    getDocs(collection(db, 'coupons'))
-      .then((snapshot) => {
-        if (!cancelled) {
-          setCoupons(snapshot.docs.map(d => ({ id: d.id, ...d.data() } as Coupon)));
-        }
-      })
-      .catch((error) => handleFirestoreError(error, OperationType.GET, 'coupons'));
+    const unsubCoupons = onSnapshot(query(collection(db, 'coupons'), limit(50)), (snapshot) => {
+      if (!cancelled) {
+        setCoupons(snapshot.docs.map(d => ({ id: d.id, ...d.data() } as Coupon)));
+      }
+    }, (error) => handleFirestoreError(error, OperationType.GET, 'coupons'));
 
-    getDocs(collection(db, 'reviews'))
+    getDocs(query(collection(db, 'reviews'), limit(100)))
       .then((snapshot) => {
         if (!cancelled) {
           setReviews(snapshot.docs.map(d => ({ id: d.id, ...d.data() } as Review)));
@@ -124,7 +118,7 @@ export const ProductProvider: React.FC<{ children: React.ReactNode }> = ({ child
       })
       .catch((error) => handleFirestoreError(error, OperationType.GET, 'reviews'));
 
-    // Keep live listeners only for real-time critical collections (shops, products, store settings)
+    // Keep live listeners for real-time critical collections (shops, products, store settings)
     const unsubShops = onSnapshot(collection(db, 'shops'), (snapshot) => {
       setShops(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
     }, (error) => {
@@ -174,6 +168,9 @@ export const ProductProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return () => {
       cancelled = true;
       clearTimeout(timer);
+      unsubCats();
+      unsubBanners();
+      unsubCoupons();
       unsubShops();
       unsubFood();
       unsubSettings();

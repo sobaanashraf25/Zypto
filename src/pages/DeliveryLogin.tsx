@@ -56,15 +56,12 @@ const DeliveryLogin: React.FC = () => {
     try {
       // Ensure we have a base auth session for reliable firestore operations in some environments
       if (!auth.currentUser) {
-        console.log('Delivery Login: No user, signing in anonymously first for stability...');
         try {
           await signInAnonymously(auth);
-        } catch (authErr) {
-          console.warn('Delivery Login: Anon auth failed, but continuing query:', authErr);
+        } catch {
+          // Continue lookup with current session state
         }
       }
-
-      console.log('Searching for delivery partner with possible phones:', searchArray);
 
       // Try searching for the partner with a broad IN query
       const q = query(
@@ -77,11 +74,8 @@ const DeliveryLogin: React.FC = () => {
         // Preferring getDocsFromServer for login to avoid stale cache issues
         const { getDocsFromServer } = await import('firebase/firestore');
         snapshot = await getDocsFromServer(q);
-        console.log('Delivery Login: Query (Server) finished. Found:', snapshot.size, 'partners');
-      } catch (queryErr) {
-        console.warn('Delivery Login: getDocsFromServer failed, falling back to local getDocs...', queryErr);
+      } catch {
         snapshot = await getDocs(q);
-        console.log('Delivery Login: Query (Local) finished. Found:', snapshot.size, 'partners');
       }
 
       let partnerDoc = !snapshot.empty ? snapshot.docs[0] : null;
@@ -89,7 +83,6 @@ const DeliveryLogin: React.FC = () => {
       if (!partnerDoc) {
         // Broad search fallback: query ALL active partners and filter client-side 
         // (Only used if phone lookup fails to find a slightly different format)
-        console.log('No direct phone match, trying broad active partner search...');
         try {
           const qAll = query(collection(db, 'deliveryPartners'), where('active', '==', true));
           const allSnapshot = await getDocs(qAll);
@@ -100,12 +93,8 @@ const DeliveryLogin: React.FC = () => {
             const dpPhone = String(dp.phone || '').replace(/\D/g, '');
             return dpPhone.includes(rawClean) || rawClean.includes(dpPhone);
           }) || null;
-          
-          if (partnerDoc) {
-            console.log('Found partner via broad client-side filter match:', partnerDoc.id);
-          }
-        } catch (broadErr) {
-          console.error('Broad search error:', broadErr);
+        } catch {
+          // Fallback search failed cleanly
         }
       }
 
@@ -160,7 +149,6 @@ const DeliveryLogin: React.FC = () => {
       // Link current UID to partner document
       try {
         const sessionId = Math.random().toString(36).substring(7);
-        console.log('Attempting to update partner document:', partnerId, 'with UID:', currentUser.uid);
         
         // Use a less restrictive approach for the demo to ensure functionality
         await updateDoc(doc(db, 'deliveryPartners', partnerId), {
