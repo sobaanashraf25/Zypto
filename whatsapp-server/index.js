@@ -6,6 +6,7 @@ import express from 'express';
 import pino from 'pino';
 import QRCode from 'qrcode';
 import makeWASocketModule, {
+  Browsers,
   DisconnectReason,
   fetchLatestBaileysVersion,
   useMultiFileAuthState,
@@ -18,7 +19,7 @@ const makeWASocket =
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const AUTH_DIR = path.resolve(__dirname, 'auth_info');
-const PORT = Number(process.env.PORT) || 3000;
+const PORT = Number(process.env.PORT) || 8080;
 
 let sock = null;
 let currentQr = null;
@@ -27,7 +28,7 @@ let connectedPhone = null;
 let socketReadyForPairing = false;
 let reconnectAttempt = 0;
 let reconnectTimer = null;
-let isStarting = false;
+let startPromise = null;
 
 function escapeHtml(value) {
   return String(value ?? '')
@@ -87,115 +88,139 @@ async function waitForPairingSocket(timeoutMs = 8000) {
   return sock ? 'ready' : 'timeout';
 }
 
-async function startWhatsApp({ resetAuth = false } = {}) {
-  if (isStarting) return;
-  isStarting = true;
-
+async function clearUnregisteredAuth() {
   try {
-    if (resetAuth) {
+    const raw = await fs.readFile(path.join(AUTH_DIR, 'creds.json'), 'utf8');
+    const creds = JSON.parse(raw);
+    if (!creds?.registered) {
+      await fs.rm(AUTH_DIR, { recursive: true, force: true }).catch(() => {});
+    }
+  } catch {
+    // ignore missing or unreadable creds
+  }
+}
+
+async function startWhatsApp({ resetAuth = false } = {}) {
+  if (startPromise) {
+    await startPromise;
+    if (!resetAuth) return;
+  }
+
+  startPromise = (async () => {
+    try {
       if (reconnectTimer) {
         clearTimeout(reconnectTimer);
         reconnectTimer = null;
       }
-      if (sock) {
-        try {
-          sock.end(undefined);
-        } catch {
-          // ignore close errors
+
+      if (resetAuth) {
+        if (sock) {
+          try {
+            sock.ev.removeAllListeners('connection.update');
+            sock.end(undefined);
+          } catch {
+            // ignore close errors
+          }
+          sock = null;
         }
-        sock = null;
-      }
-      currentQr = null;
-      connectedPhone = null;
-      socketReadyForPairing = false;
-      connectionState = 'connecting';
-      await fs.rm(AUTH_DIR, { recursive: true, force: true }).catch(() => {});
-    }
-
-    await fs.mkdir(AUTH_DIR, { recursive: true });
-    const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
-
-    const { version, isLatest } = await fetchLatestBaileysVersion();
-    console.log(`Using WhatsApp Web v${version.join('.')} (isLatest: ${isLatest})`);
-
-    const nextSock = makeWASocket({
-      version,
-      auth: state,
-      logger: pino({ level: 'silent' }),
-      browser: ['Ubuntu', 'Chrome', '20.0.04'],
-      printQRInTerminal: false,
-      markOnlineOnConnect: false,
-      syncFullHistory: false,
-      connectTimeoutMs: 60000,
-      keepAliveIntervalMs: 30000,
-      retryRequestDelayMs: 5000,
-      qrTimeout: 60000,
-    });
-
-    sock = nextSock;
-
-    nextSock.ev.on('creds.update', saveCreds);
-
-    nextSock.ev.on('connection.update', async (update) => {
-      const { connection, lastDisconnect, qr } = update;
-
-      if (qr) {
-        currentQr = qr;
-        connectionState = 'qr';
-        connectedPhone = null;
-        socketReadyForPairing = true;
-      }
-
-      if (connection === 'open') {
         currentQr = null;
-        connectionState = 'connected';
+        connectedPhone = null;
         socketReadyForPairing = false;
+        connectionState = 'connecting';
         reconnectAttempt = 0;
-        const jid = nextSock.user?.id || '';
-        connectedPhone = jid.split(':')[0].split('@')[0] || null;
-        console.log('WhatsApp connected:', connectedPhone || 'Linked device');
+        await fs.rm(AUTH_DIR, { recursive: true, force: true }).catch(() => {});
+      } else {
+        await clearUnregisteredAuth();
       }
 
-      if (connection === 'close') {
-        sock = null;
-        currentQr = null;
-        connectedPhone = null;
-        socketReadyForPairing = false;
+      await fs.mkdir(AUTH_DIR, { recursive: true });
+      const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
 
-        const statusCode =
-          lastDisconnect?.error?.output?.statusCode ??
-          lastDisconnect?.error?.statusCode;
-        const isLoggedOut = statusCode === DisconnectReason.loggedOut;
-        const isRestartRequired = statusCode === DisconnectReason.restartRequired;
+      const { version, isLatest } = await fetchLatestBaileysVersion();
+      console.log(`Using WhatsApp Web v${version.join('.')} (isLatest: ${isLatest})`);
 
-        if (isLoggedOut) {
-          console.log('WhatsApp logged out (401). Clearing ./auth_info for fresh pairing...');
-          connectionState = 'connecting';
-          reconnectAttempt = 0;
-          await fs.rm(AUTH_DIR, { recursive: true, force: true }).catch(() => {});
-          scheduleReconnect(1500);
-        } else if (isRestartRequired) {
-          console.log('WhatsApp restart required (515) after pairing. Reconnecting immediately...');
-          connectionState = 'connecting';
-          reconnectAttempt = 0;
-          scheduleReconnect(500);
-        } else {
-          connectionState = 'connecting';
-          reconnectAttempt += 1;
-          const delay = Math.min(15000, 2000 * reconnectAttempt);
-          console.log(`WhatsApp disconnected (code ${statusCode ?? 'unknown'}). Reconnecting in ${delay}ms...`);
-          scheduleReconnect(delay);
+      const nextSock = makeWASocket({
+        version,
+        auth: state,
+        logger: pino({ level: 'silent' }),
+        browser: Browsers.ubuntu('Chrome'),
+        printQRInTerminal: false,
+        markOnlineOnConnect: false,
+        syncFullHistory: false,
+        connectTimeoutMs: 60000,
+        keepAliveIntervalMs: 30000,
+        retryRequestDelayMs: 5000,
+        qrTimeout: 60000,
+      });
+
+      sock = nextSock;
+
+      nextSock.ev.on('creds.update', saveCreds);
+
+      nextSock.ev.on('connection.update', async (update) => {
+        if (sock !== nextSock) return;
+        const { connection, lastDisconnect, qr } = update;
+
+        if (qr) {
+          currentQr = qr;
+          connectionState = 'qr';
+          connectedPhone = null;
+          socketReadyForPairing = true;
         }
-      }
-    });
-  } catch (err) {
-    console.error('WhatsApp startup error:', err?.message || err);
-    connectionState = 'connecting';
-    reconnectAttempt += 1;
-    scheduleReconnect(Math.min(15000, 3000 * reconnectAttempt));
-  } finally {
-    isStarting = false;
-  }
+
+        if (connection === 'open') {
+          currentQr = null;
+          connectionState = 'connected';
+          socketReadyForPairing = false;
+          reconnectAttempt = 0;
+          const jid = nextSock.user?.id || '';
+          connectedPhone = jid.split(':')[0].split('@')[0] || null;
+          console.log('WhatsApp connected:', connectedPhone || 'Linked device');
+        }
+
+        if (connection === 'close') {
+          sock = null;
+          currentQr = null;
+          connectedPhone = null;
+          socketReadyForPairing = false;
+
+          const statusCode =
+            lastDisconnect?.error?.output?.statusCode ??
+            lastDisconnect?.error?.statusCode;
+          const isLoggedOut = statusCode === DisconnectReason.loggedOut;
+          const isRestartRequired = statusCode === DisconnectReason.restartRequired;
+
+          if (isLoggedOut) {
+            console.log('WhatsApp logged out (401). Clearing ./auth_info for fresh pairing...');
+            connectionState = 'connecting';
+            reconnectAttempt = 0;
+            await fs.rm(AUTH_DIR, { recursive: true, force: true }).catch(() => {});
+            scheduleReconnect(1500);
+          } else if (isRestartRequired) {
+            console.log('WhatsApp restart required (515) after pairing. Reconnecting immediately...');
+            connectionState = 'connecting';
+            reconnectAttempt = 0;
+            scheduleReconnect(500);
+          } else {
+            connectionState = 'connecting';
+            reconnectAttempt += 1;
+            const delay = Math.min(15000, 2000 * reconnectAttempt);
+            console.log(`WhatsApp disconnected (code ${statusCode ?? 'unknown'}). Reconnecting in ${delay}ms...`);
+            scheduleReconnect(delay);
+          }
+        }
+      });
+    } catch (err) {
+      console.error('WhatsApp startup error:', err?.message || err);
+      connectionState = 'connecting';
+      reconnectAttempt += 1;
+      scheduleReconnect(Math.min(15000, 3000 * reconnectAttempt));
+    } finally {
+      startPromise = null;
+    }
+  })();
+
+  await startPromise;
 }
 
 function renderConnectedPage() {
@@ -240,18 +265,60 @@ app.get('/', (_req, res) => {
   res.redirect('/qr');
 });
 
+app.get('/favicon.ico', (_req, res) => {
+  res.status(204).end();
+});
+
 app.get('/health', (_req, res) => {
   res.status(200).json({ status: 'ok' });
 });
 
-app.get('/qr', async (req, res) => {
+app.get('/status', (_req, res) => {
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
 
-  if (req.query.reset === '1' && connectionState !== 'connected') {
-    await startWhatsApp({ resetAuth: true });
-    await waitForPairingSocket(5000);
+  if (connectionState === 'connected') {
+    return res.status(200).send(renderConnectedPage());
   }
+
+  return res.status(200).send(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WhatsApp Status</title>
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0f172a;font-family:system-ui,-apple-system,sans-serif;color:#0f172a;padding:16px}
+    .card{background:#fff;border-radius:20px;padding:30px 24px;max-width:390px;width:100%;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.25)}
+    h1{margin:0 0 8px;font-size:22px}
+    p{margin:0 0 18px;color:#475569;font-size:14px;line-height:1.5}
+    .btn{display:block;width:100%;padding:12px 16px;border-radius:12px;font-size:14px;font-weight:700;text-decoration:none;background:#0f172a;color:#fff}
+    .btn-secondary{background:#f1f5f9;color:#0f172a;margin-top:8px}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Status: ${escapeHtml(connectionState)}</h1>
+    <p>Not linked yet. If you just scanned or entered the code, wait a few seconds and tap Refresh Status.</p>
+    <a href="/status" class="btn">Refresh Status</a>
+    <a href="/qr" class="btn btn-secondary">Back to QR Code</a>
+  </div>
+</body>
+</html>`);
+});
+
+app.get('/qr', async (_req, res) => {
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+
+  if (connectionState === 'connected') {
+    return res.status(200).send(renderConnectedPage());
+  }
+
+  // Always clear stale auth_info and start a fresh pairing socket before showing a new QR code
+  await startWhatsApp({ resetAuth: true });
+  await waitForPairingSocket(8000);
 
   if (connectionState === 'connected') {
     return res.status(200).send(renderConnectedPage());
@@ -303,7 +370,7 @@ app.get('/qr', async (req, res) => {
     </div>
 
     <a href="/qr" class="btn btn-primary">Refresh QR</a>
-    <a href="/qr?reset=1" class="btn btn-secondary">Generate Fresh QR Session</a>
+    <a href="/status" class="btn btn-secondary">Check Connection Status</a>
 
     <div class="divider">
       <p style="margin-bottom:10px;font-size:13px;font-weight:700;color:#0f172a;">QR not linking? Use 8-digit pairing code:</p>
@@ -383,6 +450,8 @@ app.get('/pair', async (req, res) => {
   }
 
   try {
+    // Always clear stale auth_info and open a fresh socket before requesting a new pairing code
+    await startWhatsApp({ resetAuth: true });
     const status = await waitForPairingSocket(8000);
     if (status === 'connected') {
       if (wantsJson) {
@@ -425,13 +494,13 @@ app.get('/pair', async (req, res) => {
     <h1>Your 8-Digit Pairing Code</h1>
     <p>For <strong>+${escapeHtml(digits)}</strong>. Open <strong>WhatsApp &gt; Linked Devices &gt; Link a Device &gt; Link with phone number instead</strong> and enter:</p>
     <div class="code">${escapeHtml(formattedCode)}</div>
-    <a href="/qr" class="btn">Check Connection Status</a>
+    <a href="/status" class="btn">Check Connection Status</a>
     <a href="/pair?phone=${encodeURIComponent(digits)}" class="btn btn-secondary">Generate New Code</a>
   </div>
 </body>
 </html>`);
   } catch (err) {
-    const message = err?.message || 'Could not generate pairing code. Try resetting session and retry.';
+    const message = err?.message || 'Could not generate pairing code. Please try again.';
     if (wantsJson) {
       return res.status(500).json({ success: false, error: message });
     }
@@ -443,7 +512,7 @@ app.get('/pair', async (req, res) => {
   <div style="background:#fff;border-radius:20px;padding:28px 24px;max-width:390px;width:100%;text-align:center;">
     <h2 style="margin:0 0 8px;">Could Not Generate Code</h2>
     <p style="color:#475569;font-size:14px;">${escapeHtml(message)}</p>
-    <a href="/qr?reset=1" style="display:block;padding:12px;background:#0f172a;color:#fff;border-radius:12px;text-decoration:none;font-weight:700;margin-top:16px;">Reset Session &amp; Try Again</a>
+    <a href="/qr" style="display:block;padding:12px;background:#0f172a;color:#fff;border-radius:12px;text-decoration:none;font-weight:700;margin-top:16px;">Back to QR &amp; Retry</a>
   </div>
 </body>
 </html>`);
