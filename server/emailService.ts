@@ -1,4 +1,5 @@
 import nodemailer from 'nodemailer';
+import { sendShopOwnerWhatsAppUpdate } from './whatsappService.js';
 
 const SITE_URL = (process.env.VITE_APP_HOST_URL || 'https://letszypto.vercel.app').replace(/\/$/, '');
 const DEFAULT_SUPPORT_EMAIL = process.env.SUPPORT_EMAIL || 'letszypto@gmail.com';
@@ -69,6 +70,7 @@ export interface EmailOrderDetails {
   customerName: string;
   customerEmail?: string;
   shopEmail?: string;
+  shopPhone?: string;
   adminEmail?: string;
   shopName?: string;
   userPhone?: string;
@@ -480,6 +482,16 @@ async function sendRoleEmails(
       supportEmail
     );
     await dispatch(adminRecipients, opts.adminSubject, adminHtml);
+  }
+
+  // 4. WhatsApp notification strictly to the assigned Shop Owner number only (never customer)
+  const waResult = await sendShopOwnerWhatsAppUpdate(order, opts.shopTitle).catch(() => null);
+  if (waResult) {
+    results.push({
+      to: `whatsapp:${waResult.recipient}`,
+      sent: waResult.sent,
+      reason: waResult.reason,
+    });
   }
 
   return results;

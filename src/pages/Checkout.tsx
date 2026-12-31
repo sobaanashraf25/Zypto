@@ -223,6 +223,7 @@ const Checkout: React.FC = () => {
         const currentShopName = shopData?.name || 'Zypto Shop';
         const currentShopLocation = shopData?.location || ZYPTO_STORE_COORDS;
         const currentShopEmail = shopData?.email || null;
+        const currentShopPhone = String(shopData?.phone || shopSettings?.shopPhone || '').trim();
 
         // Calculate subtotal for this shop
         let shopSubtotal = 0;
@@ -318,6 +319,7 @@ const Checkout: React.FC = () => {
           userEmail: email.trim(),
           adminEmail: finalAdminEmail,
           shopEmail: finalShopEmail,
+          shopPhone: currentShopPhone,
           userLocation: userPos,
           shopId: sId,
           shopName: currentShopName,
@@ -360,7 +362,7 @@ const Checkout: React.FC = () => {
         if (shopSettings?.emailNotificationsEnabled !== false) {
           try {
             const customerEmail = (profile?.email || user?.email || subOrderData.userEmail || '').trim();
-            if (customerEmail || subOrderData.shopEmail || subOrderData.adminEmail) {
+            if (customerEmail || subOrderData.shopEmail || subOrderData.shopPhone || subOrderData.adminEmail) {
               sendNewOrderEmails(customerEmail, subOrderData.adminEmail, subOrderData.shopEmail, fullOrder).catch(e => console.error('Unified email error:', e));
             }
           } catch (err) {

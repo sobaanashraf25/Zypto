@@ -189,6 +189,7 @@ export interface Order {
   userPhone: string;
   userEmail?: string; // For email notifications
   shopEmail?: string;
+  shopPhone?: string;
   adminEmail?: string;
   items: CartItem[];
   total: number;

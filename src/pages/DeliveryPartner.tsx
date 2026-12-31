@@ -330,17 +330,18 @@ const DeliveryPartner: React.FC = () => {
     try {
       await updateDoc(doc(db, 'orders', orderId), { status, updatedAt: new Date().toISOString() });
       
-      // Email notification for status update
+      // Email & shop-owner WhatsApp notification for status update
       const order = orders.find(o => o.id === orderId);
-      if (order && shopSettings?.emailNotificationsEnabled !== false && (order.userEmail || order.shopEmail || order.adminEmail)) {
+      const shopOwnerPhone = order?.shopPhone || shopSettings?.shopPhone || '';
+      if (order && shopSettings?.emailNotificationsEnabled !== false && (order.userEmail || order.shopEmail || order.adminEmail || shopOwnerPhone)) {
         sendOrderUpdateEmail(
           order.userEmail || '',
-          order,
+          { ...order, shopPhone: shopOwnerPhone },
           status,
           shopSettings?.shopName || 'Zypto',
           shopSettings?.logoImage
         ).catch(err => {
-          console.error('Failed to send status update email:', err);
+          console.error('Failed to send status update notification:', err);
         });
       }
 
@@ -357,16 +358,17 @@ const DeliveryPartner: React.FC = () => {
       try {
         await updateDoc(doc(db, 'orders', order.id), { status: 'delivered', updatedAt: new Date().toISOString() });
 
-        // Email notification for status update
-        if (shopSettings?.emailNotificationsEnabled !== false && (order.userEmail || order.shopEmail || order.adminEmail)) {
+        // Email & shop-owner WhatsApp notification for status update
+        const shopOwnerPhone = order.shopPhone || shopSettings?.shopPhone || '';
+        if (shopSettings?.emailNotificationsEnabled !== false && (order.userEmail || order.shopEmail || order.adminEmail || shopOwnerPhone)) {
           sendOrderUpdateEmail(
             order.userEmail || '',
-            order,
+            { ...order, shopPhone: shopOwnerPhone },
             'delivered',
             shopSettings?.shopName || 'Zypto',
             shopSettings?.logoImage
           ).catch(err => {
-            console.error('Failed to send status update email:', err);
+            console.error('Failed to send status update notification:', err);
           });
         }
 

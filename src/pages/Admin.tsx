@@ -364,16 +364,21 @@ const Admin = () => {
       
       await updateOrderStatusWithInventorySync(orderId, status);
       
-      // Email notification for status update
-      if (shopSettings?.emailNotificationsEnabled !== false && order && (order.userEmail || order.shopEmail || order.adminEmail)) {
+      // Email & shop-owner WhatsApp notification for status update
+      const shopOwnerPhone =
+        order?.shopPhone ||
+        shops.find((s: any) => s.id === order?.shopId)?.phone ||
+        shopSettings?.shopPhone ||
+        '';
+      if (shopSettings?.emailNotificationsEnabled !== false && order && (order.userEmail || order.shopEmail || order.adminEmail || shopOwnerPhone)) {
         sendOrderUpdateEmail(
           order.userEmail || '',
-          order,
+          { ...order, shopPhone: shopOwnerPhone },
           status,
           shopSettings?.shopName || 'Zypto',
           shopSettings?.logoImage
         ).catch(err => {
-          console.error('Failed to send status update email:', err);
+          console.error('Failed to send status update notification:', err);
         });
       }
 

@@ -575,16 +575,17 @@ const ShopDashboard: React.FC = () => {
 
       await updateOrderStatusWithInventorySync(orderId, status, extraFields);
       
-      // Email notification for status update
-      if (order && shopSettings?.emailNotificationsEnabled !== false && (order.userEmail || order.shopEmail || order.adminEmail)) {
+      // Email & shop-owner WhatsApp notification for status update
+      const shopOwnerPhone = order?.shopPhone || shopData?.phone || shopSettings?.shopPhone || '';
+      if (order && shopSettings?.emailNotificationsEnabled !== false && (order.userEmail || order.shopEmail || order.adminEmail || shopOwnerPhone)) {
         sendOrderUpdateEmail(
           order.userEmail || '',
-          order,
+          { ...order, shopPhone: shopOwnerPhone },
           status,
           shopData?.name || shopSettings?.shopName || 'Zypto',
           shopSettings?.logoImage
         ).catch(err => {
-          console.error('Failed to send status update email:', err);
+          console.error('Failed to send status update notification:', err);
         });
       }
 

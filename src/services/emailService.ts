@@ -23,6 +23,7 @@ function buildOrderEmailPayload(
     customerName: order.userName || 'Customer',
     customerEmail,
     shopEmail: shopEmail ?? (order as any).shopEmail ?? '',
+    shopPhone: (order as any).shopPhone ?? '',
     adminEmail: adminEmail ?? (order as any).adminEmail ?? DEFAULT_SUPPORT_EMAIL,
     shopName: order.shopName || 'Zypto Partner Shop',
     userPhone: order.userPhone || '',
@@ -90,6 +91,7 @@ export const sendOrderEmail = async ({
   total,
   status,
   shopEmail,
+  shopPhone,
   adminEmail,
   shopName,
   userPhone,
@@ -111,6 +113,7 @@ export const sendOrderEmail = async ({
       customerName: name,
       customerEmail: to,
       shopEmail,
+      shopPhone: shopPhone ?? '',
       adminEmail,
       shopName,
       userPhone,
@@ -147,7 +150,7 @@ export const sendOrderUpdateEmail = async (
   _shopName: string,
   _logoUrl?: string
 ) => {
-  const hasShopOrAdmin = Boolean((order as any).shopEmail || (order as any).adminEmail);
+  const hasShopOrAdmin = Boolean((order as any).shopEmail || (order as any).adminEmail || (order as any).shopPhone);
   if (!userEmail && !hasShopOrAdmin) return;
 
   const allowedStatuses = ['placed', 'packed', 'out-for-delivery', 'cancelled', 'delivered'];
