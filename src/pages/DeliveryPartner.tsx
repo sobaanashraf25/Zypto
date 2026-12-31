@@ -328,13 +328,13 @@ const DeliveryPartner: React.FC = () => {
       
       // Email notification for status update
       const order = orders.find(o => o.id === orderId);
-      if (order && order.userEmail && shopSettings?.emailNotificationsEnabled) {
+      if (order && shopSettings?.emailNotificationsEnabled !== false && (order.userEmail || order.shopEmail || order.adminEmail)) {
         sendOrderUpdateEmail(
-          order.userEmail, 
-          order, 
-          status, 
-          shopSettings.shopName || 'Zypto',
-          shopSettings.logoImage
+          order.userEmail || '',
+          order,
+          status,
+          shopSettings?.shopName || 'Zypto',
+          shopSettings?.logoImage
         ).catch(err => {
           console.error('Failed to send status update email:', err);
         });
@@ -354,13 +354,13 @@ const DeliveryPartner: React.FC = () => {
         await updateDoc(doc(db, 'orders', order.id), { status: 'delivered', updatedAt: new Date().toISOString() });
 
         // Email notification for status update
-        if (order.userEmail && shopSettings?.emailNotificationsEnabled) {
+        if (shopSettings?.emailNotificationsEnabled !== false && (order.userEmail || order.shopEmail || order.adminEmail)) {
           sendOrderUpdateEmail(
-            order.userEmail, 
-            order, 
-            'delivered', 
-            shopSettings.shopName || 'Zypto',
-            shopSettings.logoImage
+            order.userEmail || '',
+            order,
+            'delivered',
+            shopSettings?.shopName || 'Zypto',
+            shopSettings?.logoImage
           ).catch(err => {
             console.error('Failed to send status update email:', err);
           });

@@ -161,7 +161,9 @@ async function sendSMS(phone: string, message: string) {
 // Assignment engine every 30 seconds
 import {
   isEmailConfigured,
+  getConfiguredSenderEmail,
   createMailTransporter,
+  sendTestSystemEmail,
   sendOrderConfirmation,
   sendPackedEmail,
   sendOutForDeliveryEmail,
@@ -192,7 +194,17 @@ async function startServer() {
 
 
   app.get("/api/health", (req, res) => {
-    res.json({ status: "ok", emailConfigured: isEmailConfigured() });
+    res.json({ status: "ok", emailConfigured: isEmailConfigured(), senderEmail: getConfiguredSenderEmail() });
+  });
+
+  app.post("/api/email/test", async (req, res) => {
+    try {
+      const results = await sendTestSystemEmail(String(req.body?.to || getConfiguredSenderEmail()));
+      res.json({ success: results.some((r) => r.sent), results });
+    } catch (error: any) {
+      console.error("error sending test email:", error?.message || error);
+      res.status(500).json({ success: false, error: error?.message || "Test email failed" });
+    }
   });
 
   // Generic email route (strictly uses server env SMTP_USER / SMTP_PASS)

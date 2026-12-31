@@ -123,18 +123,23 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
               className="p-5 space-y-4 overflow-y-auto flex-1"
               style={{ paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom, 0px))' }}
             >
-              {/* Free OpenStreetMap Search */}
-              <PlaceAutocompleteInput
-                onSelect={handlePlaceSelect}
-                locationBiasCenter={coords}
-                placeholder="Search area, street, or landmark..."
-              />
+              {/* Address Bar Search */}
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-1 block">
+                  Search Address / Landmark
+                </label>
+                <PlaceAutocompleteInput
+                  onSelect={handlePlaceSelect}
+                  locationBiasCenter={coords}
+                  placeholder="Type street, bazaar, landmark, or pincode..."
+                />
+              </div>
 
-              {/* Free Interactive OpenStreetMap / Leaflet Map */}
-              <div className="relative w-full h-64 rounded-3xl overflow-hidden border-2 border-gray-100 bg-gray-100">
+              {/* Crisp Interactive Leaflet Map (Street + Satellite) */}
+              <div className="relative w-full h-72 rounded-3xl overflow-hidden border-2 border-gray-200 bg-gray-100 shadow-inner">
                 <FreeLeafletMap
                   center={coords}
-                  zoom={16}
+                  zoom={17}
                   draggablePin={true}
                   onPinChange={handlePinChange}
                   className="w-full h-full"
@@ -150,14 +155,14 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
                   type="button"
                   onClick={handleUseCurrentLocation}
                   disabled={isLocating}
-                  className="absolute bottom-3 right-3 z-[400] bg-white text-[#131313] shadow-xl border border-gray-200 px-3.5 py-2.5 rounded-2xl flex items-center gap-2 text-[10px] font-black uppercase tracking-widest active:scale-95 transition-all disabled:opacity-60"
+                  className="absolute bottom-3 right-3 z-[450] bg-[#FFCE00] text-[#131313] shadow-xl border border-[#131313]/15 px-3.5 py-2.5 rounded-2xl flex items-center gap-2 text-[10px] font-black uppercase tracking-widest active:scale-95 transition-all disabled:opacity-60"
                 >
                   {isLocating ? (
                     <Loader2 size={14} className="animate-spin text-[#131313]" />
                   ) : (
                     <Navigation size={14} className="text-[#131313]" />
                   )}
-                  {isLocating ? 'Locating...' : 'GPS'}
+                  {isLocating ? 'Locating...' : 'Use GPS'}
                 </button>
               </div>
 

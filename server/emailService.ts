@@ -1,7 +1,8 @@
 import nodemailer from 'nodemailer';
 
 const SITE_URL = (process.env.VITE_APP_HOST_URL || 'https://letszypto.vercel.app').replace(/\/$/, '');
-const DEFAULT_SUPPORT_EMAIL = process.env.SUPPORT_EMAIL || 'ashrafsobaan@gmail.com';
+const DEFAULT_SUPPORT_EMAIL = process.env.SUPPORT_EMAIL || 'letszypto@gmail.com';
+const DEFAULT_SENDER_EMAIL = 'letszypto@gmail.com';
 
 interface SmtpConfig {
   host: string;
@@ -13,24 +14,30 @@ interface SmtpConfig {
 }
 
 export function getSmtpConfig(): SmtpConfig | null {
-  const user = (process.env.SMTP_USER || process.env.BREVO_SMTP_USER || '').trim();
-  const pass = (process.env.SMTP_PASS || process.env.BREVO_SMTP_PASS || '').trim();
+  const user = (process.env.SMTP_USER || process.env.GMAIL_USER || process.env.BREVO_SMTP_USER || '').trim();
+  const pass = (process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD || process.env.BREVO_SMTP_PASS || '').trim();
 
-  if (!user || !pass) {
+  if (!pass) {
     return null;
   }
 
+  const effectiveUser = user || DEFAULT_SENDER_EMAIL;
   const isBrevo = Boolean(process.env.BREVO_SMTP_HOST || process.env.BREVO_SMTP_USER);
   const host = (process.env.SMTP_HOST || process.env.BREVO_SMTP_HOST || (isBrevo ? 'smtp-relay.brevo.com' : 'smtp.gmail.com')).trim();
   const port = parseInt(process.env.SMTP_PORT || process.env.BREVO_SMTP_PORT || (isBrevo ? '587' : '465'), 10);
   const secure = port === 465;
-  const from = (process.env.EMAIL_FROM || user).trim();
+  const from = (process.env.EMAIL_FROM || effectiveUser || DEFAULT_SENDER_EMAIL).trim();
 
-  return { host, port, secure, user, pass, from };
+  return { host, port, secure, user: effectiveUser, pass, from };
 }
 
 export function isEmailConfigured(): boolean {
   return getSmtpConfig() !== null;
+}
+
+export function getConfiguredSenderEmail(): string {
+  const cfg = getSmtpConfig();
+  return cfg?.from || DEFAULT_SENDER_EMAIL;
 }
 
 export function createMailTransporter() {
@@ -338,13 +345,14 @@ async function sendEmailWithRetry(to: string, subject: string, html: string, ret
   const mailSetup = createMailTransporter();
   if (!mailSetup) {
     console.warn(`[EMAIL SKIPPED] SMTP_USER / SMTP_PASS not set. Would have sent "${subject}" to ${to}`);
-    return { to, sent: false, reason: 'SMTP_USER and SMTP_PASS are not configured on the server' };
+    return { to, sent: false, reason: 'Gmail SMTP password (SMTP_PASS) is not set in server environment variables' };
   }
 
   for (let attempt = 1; attempt <= retries; attempt++) {
     try {
       const info = await mailSetup.transporter.sendMail({
-        from: `"Zypto Sherghati" <${mailSetup.config.from}>`,
+        from: `"Zypto" <${mailSetup.config.from}>`,
+        replyTo: mailSetup.config.from,
         to,
         subject,
         html,
@@ -352,7 +360,7 @@ async function sendEmailWithRetry(to: string, subject: string, html: string, ret
           'X-Entity-Ref-ID': `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         },
       });
-      console.log(`[EMAIL SENT] To: ${to} | Subject: ${subject} | ID: ${info.messageId}`);
+      console.log(`[EMAIL SENT] From: ${mailSetup.config.from} -> To: ${to} | Subject: ${subject} | ID: ${info.messageId}`);
       return { to, sent: true, messageId: info.messageId };
     } catch (error: any) {
       console.error(`[EMAIL FAILED] To: ${to} (Attempt ${attempt}/${retries}):`, error?.message || error);
@@ -364,6 +372,29 @@ async function sendEmailWithRetry(to: string, subject: string, html: string, ret
   }
   return { to, sent: false, reason: 'Unknown error' };
 }
+
+export const sendTestSystemEmail = async (toEmail: string) => {
+  const recipients = sanitizeEmailList(toEmail);
+  if (recipients.length === 0) {
+    return [{ to: toEmail, sent: false, reason: 'Enter a valid recipient email address' }];
+  }
+  const html = getInvoiceWrapper(
+    'Gmail Connected',
+    '#0C831F',
+    'Zypto Order Email Test Successful',
+    `
+      <p style="margin:0 0 12px 0;font-size:15px;color:#374151;line-height:1.5;">
+        This test confirms that order confirmations, shop alerts, and delivery status updates are connected and sending from <strong>${escapeHtml(getConfiguredSenderEmail())}</strong>.
+      </p>
+    `,
+    DEFAULT_SUPPORT_EMAIL
+  );
+  return Promise.all(
+    recipients.map((addr) =>
+      sendEmailWithRetry(addr, 'Zypto Gmail Connection Test — Working!', html, 1)
+    )
+  );
+};
 
 async function sendRoleEmails(
   order: EmailOrderDetails,
@@ -432,8 +463,8 @@ async function sendRoleEmails(
     await dispatch(shopRecipients, opts.shopSubject, shopHtml);
   }
 
-  // 3. Admin email
-  const adminRecipients = sanitizeEmailList(order.adminEmail || process.env.ADMIN_EMAIL);
+  // 3. Admin email (also notifies letszypto@gmail.com if ADMIN_EMAIL / adminEmail is set)
+  const adminRecipients = sanitizeEmailList(order.adminEmail || process.env.ADMIN_EMAIL || DEFAULT_SENDER_EMAIL);
   if (adminRecipients.length > 0) {
     const adminHtml = getInvoiceWrapper(
       'Admin Alert',

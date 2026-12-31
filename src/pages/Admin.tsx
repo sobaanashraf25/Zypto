@@ -13,7 +13,7 @@ import { LocationPickerModal } from '../components/maps/LocationPickerModal';
 import { useAppContext } from '../context/AppContext';
 import { formatTime, formatDate, safeGetDate } from '../lib/dateUtils';
 import { uploadImageToImgbb } from '../services/imgbbService';
-import { sendOrderUpdateEmail } from '../services/emailService';
+import { sendOrderUpdateEmail, checkEmailServiceHealth, sendTestGmailEmail } from '../services/emailService';
 import { normalizeImageUrl, getImageLinkIssue } from '../lib/imageQuality';
 import { updateOrderStatusWithInventorySync } from '../lib/inventory';
 
@@ -119,6 +119,22 @@ const Admin = () => {
   const [usersSearchTerm, setUsersSearchTerm] = useState('');
   const [shopSettings, setShopSettings] = useState<ShopSettings | null>(null);
   const [activeTab, setActiveTab] = useState<'dashboard' | 'orders' | 'menu' | 'users' | 'delivery' | 'categories' | 'banners' | 'coupons' | 'notifications' | 'settings' | 'shops'>('dashboard');
+  const [emailHealth, setEmailHealth] = useState<{
+    checked: boolean;
+    reachable: boolean;
+    emailConfigured: boolean;
+    senderEmail: string;
+  }>({ checked: false, reachable: false, emailConfigured: false, senderEmail: 'letszypto@gmail.com' });
+  const [testEmailTo, setTestEmailTo] = useState('letszypto@gmail.com');
+  const [isTestingEmail, setIsTestingEmail] = useState(false);
+
+  useEffect(() => {
+    if (activeTab === 'settings') {
+      checkEmailServiceHealth().then((res) => {
+        setEmailHealth({ checked: true, ...res });
+      });
+    }
+  }, [activeTab]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
   const [isDeliveryModalOpen, setIsDeliveryModalOpen] = useState(false);
@@ -282,7 +298,9 @@ const Admin = () => {
           deliveryRadius: data.deliveryRadius || 5,
           shopAddress: data.shopAddress || '',
           shopPhone: data.shopPhone || '',
-          contactEmail: data.contactEmail || '',
+          contactEmail: data.contactEmail || 'letszypto@gmail.com',
+          emailNotificationsEnabled: data.emailNotificationsEnabled ?? true,
+          adminEmail: data.adminEmail || 'letszypto@gmail.com',
           autoCloseEnabled: data.autoCloseEnabled ?? true,
           closeTime: data.closeTime || '22:00',
           closedMessage: data.closedMessage || 'We are not accepting orders right now. Check back later!',
@@ -295,7 +313,9 @@ const Admin = () => {
           deliveryRadius: 5,
           shopAddress: 'Sherghati, Bihar, India',
           shopPhone: '9234999121',
-          contactEmail: 'ashrafsobaan@gmail.com',
+          contactEmail: 'letszypto@gmail.com',
+          emailNotificationsEnabled: true,
+          adminEmail: 'letszypto@gmail.com',
           autoCloseEnabled: true,
           closeTime: '22:00',
           closedMessage: 'We are not accepting orders right now. Check back later!'
@@ -311,7 +331,9 @@ const Admin = () => {
         deliveryRadius: 5,
         shopAddress: 'Sherghati, Bihar, India',
         shopPhone: '9123456789',
-        contactEmail: 'ashrafsobaan@gmail.com',
+        contactEmail: 'letszypto@gmail.com',
+        emailNotificationsEnabled: true,
+        adminEmail: 'letszypto@gmail.com',
         autoCloseEnabled: true,
         closeTime: '22:00',
         closedMessage: 'Settings failed to load. Check console.'
@@ -343,13 +365,13 @@ const Admin = () => {
       await updateOrderStatusWithInventorySync(orderId, status);
       
       // Email notification for status update
-      if (shopSettings?.emailNotificationsEnabled && order && order.userEmail) {
+      if (shopSettings?.emailNotificationsEnabled !== false && order && (order.userEmail || order.shopEmail || order.adminEmail)) {
         sendOrderUpdateEmail(
-          order.userEmail, 
-          order, 
-          status, 
-          shopSettings.shopName || 'Zypto', 
-          shopSettings.logoImage
+          order.userEmail || '',
+          order,
+          status,
+          shopSettings?.shopName || 'Zypto',
+          shopSettings?.logoImage
         ).catch(err => {
           console.error('Failed to send status update email:', err);
         });
@@ -2293,35 +2315,70 @@ const Admin = () => {
             <div className="space-y-6">
               {/* Email Notifications - PLACED AT THE TOP */}
               <div className="bg-white p-6 rounded-[2.5rem] border-2 border-primary shadow-sm mb-6">
-                <div className="flex items-center gap-3 mb-6">
-                  <div className="w-12 h-12 bg-primary/10 text-primary rounded-2xl flex items-center justify-center">
-                    <Mail size={24} />
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+                  <div className="flex items-center gap-3">
+                    <div className="w-12 h-12 bg-primary/10 text-primary rounded-2xl flex items-center justify-center">
+                      <Mail size={24} />
+                    </div>
+                    <div>
+                      <h3 className="text-lg font-black text-gray-900 uppercase tracking-tight">Gmail Order Bridge</h3>
+                      <p className="text-xs font-bold text-primary uppercase tracking-widest">
+                        Sending from {emailHealth.senderEmail || 'letszypto@gmail.com'}
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <h3 className="text-lg font-black text-gray-900 uppercase tracking-tight">Email Notifications</h3>
-                    <p className="text-xs font-bold text-primary uppercase tracking-widest">Order Status & Invoice Alerts</p>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${
+                        !emailHealth.checked
+                          ? 'bg-gray-100 text-gray-600 border-gray-200'
+                          : emailHealth.emailConfigured
+                            ? 'bg-green-50 text-green-700 border-green-200'
+                            : 'bg-amber-50 text-amber-800 border-amber-200'
+                      }`}
+                    >
+                      {!emailHealth.checked
+                        ? 'Checking...'
+                        : emailHealth.emailConfigured
+                          ? 'Gmail Ready'
+                          : emailHealth.reachable
+                            ? 'Needs App Password'
+                            : 'API Offline'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        checkEmailServiceHealth().then((res) => setEmailHealth({ checked: true, ...res }));
+                      }}
+                      className="p-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 transition-colors"
+                      title="Refresh Gmail bridge status"
+                    >
+                      <RefreshCw size={14} />
+                    </button>
                   </div>
                 </div>
                 
                 <div className="flex items-center justify-between p-5 bg-primary/5 rounded-[2rem] border border-primary/10 mb-4">
                   <div className="flex items-center gap-4">
-                    <div className={`w-12 h-12 rounded-2xl flex items-center justify-center transition-all ${shopSettings?.emailNotificationsEnabled ? 'bg-primary text-white shadow-lg shadow-primary/20' : 'bg-gray-200 text-gray-400'}`}>
+                    <div className={`w-12 h-12 rounded-2xl flex items-center justify-center transition-all ${shopSettings?.emailNotificationsEnabled !== false ? 'bg-primary text-white shadow-lg shadow-primary/20' : 'bg-gray-200 text-gray-400'}`}>
                       <Check size={24} />
                     </div>
                     <div>
-                      <h4 className="text-sm font-black text-gray-900">Enable Master Email Service</h4>
-                      <p className="text-[10px] font-black text-primary/60 uppercase tracking-widest mt-0.5">Send cool invoices from Gmail</p>
+                      <h4 className="text-sm font-black text-gray-900">Enable Customer & Shop Order Emails</h4>
+                      <p className="text-[10px] font-black text-primary/70 uppercase tracking-widest mt-0.5">
+                        Auto-email Customer, Assigned Shop & Admin via letszypto@gmail.com
+                      </p>
                     </div>
                   </div>
                   <div 
-                    onClick={() => setShopSettings(prev => prev ? {...prev, emailNotificationsEnabled: !prev.emailNotificationsEnabled} : null)}
-                    className={`w-14 h-7 rounded-full p-1 cursor-pointer transition-all ${shopSettings?.emailNotificationsEnabled ? 'bg-primary' : 'bg-gray-300'}`}
+                    onClick={() => setShopSettings(prev => prev ? {...prev, emailNotificationsEnabled: prev.emailNotificationsEnabled === false} : null)}
+                    className={`w-14 h-7 rounded-full p-1 cursor-pointer transition-all ${shopSettings?.emailNotificationsEnabled !== false ? 'bg-primary' : 'bg-gray-300'}`}
                   >
-                    <div className={`w-5 h-5 bg-white rounded-full transition-all shadow-sm ${shopSettings?.emailNotificationsEnabled ? 'translate-x-7' : 'translate-x-0'}`} />
+                    <div className={`w-5 h-5 bg-white rounded-full transition-all shadow-sm ${shopSettings?.emailNotificationsEnabled !== false ? 'translate-x-7' : 'translate-x-0'}`} />
                   </div>
                 </div>
 
-                {shopSettings?.emailNotificationsEnabled && (
+                {shopSettings?.emailNotificationsEnabled !== false && (
                   <motion.div 
                     initial={{ opacity: 0, height: 0 }}
                     animate={{ opacity: 1, height: 'auto' }}
@@ -2331,14 +2388,59 @@ const Admin = () => {
                       <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 block">Main Admin Email for Alerts</label>
                       <input 
                         type="email" 
-                        value={shopSettings?.adminEmail || ''}
+                        value={shopSettings?.adminEmail || 'letszypto@gmail.com'}
                         onChange={e => setShopSettings(prev => prev ? {...prev, adminEmail: e.target.value} : null)}
-                        placeholder="ashrafsobaan@gmail.com"
+                        placeholder="letszypto@gmail.com"
                         className="w-full bg-gray-50 border-2 border-transparent focus:border-primary/20 rounded-xl px-4 py-3 text-sm font-black focus:outline-none transition-all"
                       />
-                      <p className="text-[9px] font-bold text-gray-400 mt-2 flex items-center gap-1">
-                        <Zap size={10} className="text-primary" /> This email will receive alert for every new order.
+                      <p className="text-[9px] font-bold text-gray-500 mt-2 flex items-center gap-1">
+                        <Zap size={10} className="text-primary" /> New orders & updates go to Customer, Shop email, and Admin email.
                       </p>
+                    </div>
+
+                    {emailHealth.checked && !emailHealth.emailConfigured && (
+                      <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl text-xs text-amber-900 space-y-1">
+                        <p className="font-black uppercase tracking-wider text-[10px]">One-Time Vercel Setup Required</p>
+                        <p className="font-medium leading-relaxed">
+                          Add <span className="font-black">SMTP_USER=letszypto@gmail.com</span> and <span className="font-black">SMTP_PASS</span> (16-char Google App Password for letszypto@gmail.com) in Vercel Project Settings → Environment Variables, then redeploy.
+                        </p>
+                      </div>
+                    )}
+
+                    <div className="p-4 bg-gray-50 border border-gray-200/70 rounded-2xl">
+                      <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-2 block">Send Test Email via letszypto@gmail.com</label>
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          type="email"
+                          value={testEmailTo}
+                          onChange={(e) => setTestEmailTo(e.target.value)}
+                          placeholder="Enter recipient email..."
+                          className="flex-1 bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-sm font-bold focus:outline-none focus:border-primary"
+                        />
+                        <button
+                          type="button"
+                          disabled={isTestingEmail}
+                          onClick={async () => {
+                            setIsTestingEmail(true);
+                            try {
+                              const res = await sendTestGmailEmail(testEmailTo);
+                              if (res?.success) {
+                                toast.success(`Test email sent to ${testEmailTo}!`);
+                              } else {
+                                const reason = res?.results?.[0]?.reason || 'SMTP_PASS not set in Vercel';
+                                toast.error(`Test email skipped: ${reason}`);
+                              }
+                            } catch (err: any) {
+                              toast.error(err?.response?.data?.error || err?.message || 'Test email failed');
+                            } finally {
+                              setIsTestingEmail(false);
+                            }
+                          }}
+                          className="px-5 py-2.5 rounded-xl bg-[#FFCE00] hover:bg-[#E5B800] text-[#131313] font-black text-xs uppercase tracking-wider transition-all disabled:opacity-50 shrink-0"
+                        >
+                          {isTestingEmail ? 'Sending...' : 'Send Test Email'}
+                        </button>
+                      </div>
                     </div>
                   </motion.div>
                 )}

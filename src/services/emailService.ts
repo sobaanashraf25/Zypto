@@ -3,6 +3,8 @@ import axios from 'axios';
 import { Order } from '../types';
 import { getApiBaseUrl } from '../config';
 
+const DEFAULT_SUPPORT_EMAIL = 'letszypto@gmail.com';
+
 function buildOrderEmailPayload(
   order: Order,
   customerEmail: string,
@@ -21,7 +23,7 @@ function buildOrderEmailPayload(
     customerName: order.userName || 'Customer',
     customerEmail,
     shopEmail: shopEmail ?? (order as any).shopEmail ?? '',
-    adminEmail: adminEmail ?? (order as any).adminEmail ?? '',
+    adminEmail: adminEmail ?? (order as any).adminEmail ?? DEFAULT_SUPPORT_EMAIL,
     shopName: order.shopName || 'Zypto Partner Shop',
     userPhone: order.userPhone || '',
     otp: order.otp || '',
@@ -38,7 +40,7 @@ function buildOrderEmailPayload(
     paymentStatus: order.paymentStatus || 'pending',
     status,
     deliveryAddress: order.address || '',
-    contactSupport: 'ashrafsobaan@gmail.com',
+    contactSupport: DEFAULT_SUPPORT_EMAIL,
   };
 }
 
@@ -50,6 +52,34 @@ function getEndpointForStatus(status: string): string {
   if (normalized === 'cancelled') return '/api/email/cancelled';
   return '/api/email/order-confirmed';
 }
+
+export const checkEmailServiceHealth = async (): Promise<{
+  reachable: boolean;
+  emailConfigured: boolean;
+  senderEmail: string;
+}> => {
+  try {
+    const baseUrl = getApiBaseUrl();
+    const res = await axios.get(`${baseUrl}/api/health`, { timeout: 6000 });
+    return {
+      reachable: true,
+      emailConfigured: Boolean(res.data?.emailConfigured),
+      senderEmail: res.data?.senderEmail || DEFAULT_SUPPORT_EMAIL,
+    };
+  } catch {
+    return {
+      reachable: false,
+      emailConfigured: false,
+      senderEmail: DEFAULT_SUPPORT_EMAIL,
+    };
+  }
+};
+
+export const sendTestGmailEmail = async (to: string) => {
+  const baseUrl = getApiBaseUrl();
+  const res = await axios.post(`${baseUrl}/api/email/test`, { to: to.trim() || DEFAULT_SUPPORT_EMAIL });
+  return res.data;
+};
 
 export const sendOrderEmail = async ({
   to,
@@ -98,7 +128,7 @@ export const sendOrderEmail = async ({
       paymentStatus,
       status,
       deliveryAddress: address,
-      contactSupport: 'ashrafsobaan@gmail.com',
+      contactSupport: DEFAULT_SUPPORT_EMAIL,
     };
 
     const endpoint = getEndpointForStatus(status || 'placed');
@@ -117,7 +147,8 @@ export const sendOrderUpdateEmail = async (
   _shopName: string,
   _logoUrl?: string
 ) => {
-  if (!userEmail) return;
+  const hasShopOrAdmin = Boolean((order as any).shopEmail || (order as any).adminEmail);
+  if (!userEmail && !hasShopOrAdmin) return;
 
   const allowedStatuses = ['placed', 'packed', 'out-for-delivery', 'cancelled', 'delivered'];
   if (!allowedStatuses.includes(status.toLowerCase())) {
@@ -125,7 +156,7 @@ export const sendOrderUpdateEmail = async (
   }
 
   const baseUrl = getApiBaseUrl();
-  const payload = buildOrderEmailPayload(order, userEmail, status);
+  const payload = buildOrderEmailPayload(order, userEmail || '', status);
   const endpoint = getEndpointForStatus(status);
   const res = await axios.post(`${baseUrl}${endpoint}`, payload);
   return res.data;
@@ -138,7 +169,6 @@ export const sendAdminOrderNotification = async (
   _recipientRole: 'admin' | 'shop',
   _logoUrl?: string
 ) => {
-  // Deprecated: Checkout uses sendNewOrderEmails to notify customer, assigned shop, and admin together.
   return;
 };
 
@@ -149,7 +179,7 @@ export const sendNewOrderEmails = async (
   order: Order
 ) => {
   const baseUrl = getApiBaseUrl();
-  const payload = buildOrderEmailPayload(order, customerEmail, 'placed', adminEmail, shopEmail);
+  const payload = buildOrderEmailPayload(order, customerEmail || '', 'placed', adminEmail, shopEmail);
   const res = await axios.post(`${baseUrl}/api/email/order-confirmed`, payload);
   return res.data;
 };

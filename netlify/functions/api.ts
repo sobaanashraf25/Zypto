@@ -2,7 +2,9 @@ import express from "express";
 import serverless from "serverless-http";
 import cors from "cors";
 import {
+  getConfiguredSenderEmail,
   isEmailConfigured,
+  sendTestSystemEmail,
   sendOrderConfirmation,
   sendPackedEmail,
   sendOutForDeliveryEmail,
@@ -19,7 +21,17 @@ app.get("/api/health", (_req, res) => {
     status: "ok",
     environment: "netlify-function",
     emailConfigured: isEmailConfigured(),
+    senderEmail: getConfiguredSenderEmail(),
   });
+});
+
+app.post("/api/email/test", async (req, res) => {
+  try {
+    const info = await sendTestSystemEmail(String(req.body?.to || getConfiguredSenderEmail()));
+    res.json({ success: info.some((r) => r.sent), results: info });
+  } catch (error: any) {
+    res.status(500).json({ success: false, error: error?.message || "Test email failed" });
+  }
 });
 
 app.post("/api/email/order-confirmed", async (req, res) => {

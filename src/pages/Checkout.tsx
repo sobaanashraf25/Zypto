@@ -21,6 +21,7 @@ import { Order } from '../types';
 import { getApiBaseUrl, getCloudFunctionsUrl } from '../config';
 import ScratchCard from '../components/ScratchCard';
 import { LocationPickerModal } from '../components/maps/LocationPickerModal';
+import { PlaceAutocompleteInput } from '../components/maps/PlaceAutocompleteInput';
 import { reserveStockForCart, releaseReservedStock, ReservedItem } from '../lib/inventory';
 import { calculateOrderBill } from '../lib/pricing';
 
@@ -51,8 +52,9 @@ const Checkout: React.FC = () => {
       if (!customerName) setCustomerName(profile.name || '');
       if (!phone) setPhone(profile.phone || '');
       if (!address) setAddress(profile.address || '');
+      if (!email && (profile.email || user?.email)) setEmail(profile.email || user?.email || '');
     }
-  }, [profile]);
+  }, [profile, user]);
   const [isSuccess, setIsSuccess] = useState(false);
   const [animPhase, setAnimPhase] = useState<'initial' | 'green_fill' | 'reveal'>('initial');
   const [orderId, setOrderId] = useState('');
@@ -286,6 +288,9 @@ const Checkout: React.FC = () => {
             adminEmails.push(em);
           }
         });
+        if (adminEmails.length === 0) {
+          adminEmails.push('letszypto@gmail.com');
+        }
         const finalAdminEmail = adminEmails.join(',');
 
         // Collect ONLY the assigned shop's email(s)
@@ -347,15 +352,16 @@ const Checkout: React.FC = () => {
         const fullOrder = { ...subOrderData, id: newOrderId } as Order;
         createdOrders.push(fullOrder);
 
-        // Notify unified email service (Customer, Admin, Shop)
-        try {
-          const customerEmail = profile?.email || user?.email || subOrderData.userEmail;
-          
-          if (customerEmail) {
-            sendNewOrderEmails(customerEmail, subOrderData.adminEmail, subOrderData.shopEmail, fullOrder).catch(e => console.error('Unified email error:', e));
+        // Notify unified email service (Customer, Admin, Shop) via letszypto@gmail.com
+        if (shopSettings?.emailNotificationsEnabled !== false) {
+          try {
+            const customerEmail = (profile?.email || user?.email || subOrderData.userEmail || '').trim();
+            if (customerEmail || subOrderData.shopEmail || subOrderData.adminEmail) {
+              sendNewOrderEmails(customerEmail, subOrderData.adminEmail, subOrderData.shopEmail, fullOrder).catch(e => console.error('Unified email error:', e));
+            }
+          } catch (err) {
+            console.error('Unified email error:', err);
           }
-        } catch (err) {
-           console.error('Unified email error:', err);
         }
 
       } // end shop loop
@@ -692,11 +698,21 @@ const Checkout: React.FC = () => {
             <button 
               type="button"
               onClick={() => setIsMapPickerOpen(true)}
-              className="text-[10px] font-black text-primary uppercase tracking-widest bg-primary/10 px-4 py-2 rounded-xl active:scale-95 transition-all border border-primary/20 flex items-center gap-1.5"
+              className="text-[10px] font-black text-[#131313] uppercase tracking-widest bg-[#FFCE00] px-4 py-2 rounded-xl active:scale-95 transition-all border border-[#E5B800] flex items-center gap-1.5 shadow-sm"
             >
               <MapPin size={12} /> PICK ON MAP
             </button>
           </div>
+          <PlaceAutocompleteInput
+            onSelect={(place) => {
+              setAddress(place.address);
+              setSelectedCoords({ lat: place.lat, lng: place.lng });
+              toast.success('Address selected!');
+            }}
+            locationBiasCenter={selectedCoords || userLocation || ZYPTO_STORE_COORDS}
+            placeholder="Search street, bazaar, or landmark..."
+            className="mb-3"
+          />
           <textarea 
             placeholder="FULL ADDRESS (HOUSE NO, STREET, LANDMARK...)" 
             value={address}
@@ -897,7 +913,7 @@ const Checkout: React.FC = () => {
           </div>
         </button>
       </div>
-      {/* Google Maps Location Picker Modal */}
+      {/* Leaflet Maps Location Picker Modal */}
       <LocationPickerModal
         isOpen={isMapPickerOpen}
         onClose={() => setIsMapPickerOpen(false)}

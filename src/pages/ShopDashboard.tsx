@@ -573,13 +573,13 @@ const ShopDashboard: React.FC = () => {
       await updateOrderStatusWithInventorySync(orderId, status, extraFields);
       
       // Email notification for status update
-      if (order && order.userEmail && shopSettings?.emailNotificationsEnabled) {
+      if (order && shopSettings?.emailNotificationsEnabled !== false && (order.userEmail || order.shopEmail || order.adminEmail)) {
         sendOrderUpdateEmail(
-          order.userEmail, 
-          order, 
-          status, 
-          shopData?.name || shopSettings.shopName || 'Zypto',
-          shopSettings.logoImage
+          order.userEmail || '',
+          order,
+          status,
+          shopData?.name || shopSettings?.shopName || 'Zypto',
+          shopSettings?.logoImage
         ).catch(err => {
           console.error('Failed to send status update email:', err);
         });

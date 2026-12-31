@@ -22,8 +22,9 @@ export interface FreeRouteResult {
 }
 
 const NOMINATIM_BASE = 'https://nominatim.openstreetmap.org';
+const PHOTON_BASE = 'https://photon.komoot.io';
 const OSRM_BASE = 'https://router.project-osrm.org';
-const FETCH_TIMEOUT_MS = 8000;
+const FETCH_TIMEOUT_MS = 7000;
 
 async function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs = FETCH_TIMEOUT_MS): Promise<Response> {
   const controller = new AbortController();
@@ -100,48 +101,115 @@ function formatNominatimAddress(data: any): string | null {
   return null;
 }
 
+function formatPhotonFeature(feature: any): FreePlaceSuggestion | null {
+  const coords = feature?.geometry?.coordinates;
+  const props = feature?.properties || {};
+  if (!Array.isArray(coords) || coords.length < 2) return null;
+  const lng = Number(coords[0]);
+  const lat = Number(coords[1]);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+
+  // Bias heavily to India if countrycode present
+  if (props.countrycode && String(props.countrycode).toUpperCase() !== 'IN') {
+    return null;
+  }
+
+  const name = props.name || props.street || '';
+  const localityParts = [
+    props.street && props.street !== name ? props.street : '',
+    props.district || props.locality || '',
+    props.city || props.county || '',
+    props.state || '',
+    props.postcode || '',
+  ].filter((p, i, arr) => Boolean(p) && arr.indexOf(p) === i);
+
+  const mainText = String(name || localityParts[0] || 'Pinned Location').trim();
+  const secondaryText = localityParts.filter((p) => p !== mainText).join(', ');
+  const description = [mainText, secondaryText].filter(Boolean).join(', ');
+
+  return {
+    placeId: `photon-${props.osm_id || `${lat.toFixed(5)},${lng.toFixed(5)}`}`,
+    description: description || `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
+    mainText,
+    secondaryText,
+    lat,
+    lng,
+  };
+}
+
 export async function nominatimReverseGeocode(lat: number, lng: number): Promise<string | null> {
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+
   try {
     const url = `${NOMINATIM_BASE}/reverse?format=json&lat=${encodeURIComponent(
       lat.toFixed(6)
     )}&lon=${encodeURIComponent(lng.toFixed(6))}&zoom=18&addressdetails=1&accept-language=en`;
     const res = await fetchWithTimeout(url);
-    if (!res.ok) return null;
-    const data = await res.json();
-    return formatNominatimAddress(data);
+    if (res.ok) {
+      const data = await res.json();
+      const formatted = formatNominatimAddress(data);
+      if (formatted) return formatted;
+    }
   } catch {
-    return null;
+    // fall through to Photon reverse
+  }
+
+  try {
+    const photonRes = await fetchWithTimeout(
+      `${PHOTON_BASE}/reverse?lat=${encodeURIComponent(lat.toFixed(6))}&lon=${encodeURIComponent(lng.toFixed(6))}&lang=en`
+    );
+    if (photonRes.ok) {
+      const data = await photonRes.json();
+      const first = data?.features?.[0];
+      const mapped = formatPhotonFeature(first);
+      if (mapped?.description) return mapped.description;
+    }
+  } catch {
+    // ignore
+  }
+
+  return null;
+}
+
+async function queryPhotonPlaces(query: string, biasCenter?: LatLngLiteral | null): Promise<FreePlaceSuggestion[]> {
+  try {
+    const params = new URLSearchParams({ q: query, limit: '6', lang: 'en' });
+    const center = biasCenter && Number.isFinite(biasCenter.lat) ? biasCenter : { lat: 24.5638, lng: 84.7976 };
+    params.set('lat', center.lat.toFixed(5));
+    params.set('lon', center.lng.toFixed(5));
+
+    const res = await fetchWithTimeout(`${PHOTON_BASE}/api/?${params.toString()}`);
+    if (!res.ok) return [];
+    const data = await res.json();
+    if (!Array.isArray(data?.features)) return [];
+    return data.features
+      .map(formatPhotonFeature)
+      .filter((x: FreePlaceSuggestion | null): x is FreePlaceSuggestion => x !== null);
+  } catch {
+    return [];
   }
 }
 
-export async function nominatimSearchPlaces(
-  query: string,
-  biasCenter?: LatLngLiteral | null
-): Promise<FreePlaceSuggestion[]> {
-  const trimmed = query.trim();
-  if (trimmed.length < 2) return [];
-
+async function queryNominatimPlaces(query: string, biasCenter?: LatLngLiteral | null): Promise<FreePlaceSuggestion[]> {
   try {
     const params = new URLSearchParams({
       format: 'json',
       addressdetails: '1',
       countrycodes: 'in',
-      limit: '6',
+      limit: '5',
       'accept-language': 'en',
-      q: trimmed,
+      q: query,
     });
 
-    if (biasCenter && Number.isFinite(biasCenter.lat) && Number.isFinite(biasCenter.lng)) {
-      const delta = 0.25;
-      params.set(
-        'viewbox',
-        `${(biasCenter.lng - delta).toFixed(4)},${(biasCenter.lat + delta).toFixed(4)},${(
-          biasCenter.lng + delta
-        ).toFixed(4)},${(biasCenter.lat - delta).toFixed(4)}`
-      );
-      params.set('bounded', '0');
-    }
+    const center = biasCenter && Number.isFinite(biasCenter.lat) ? biasCenter : { lat: 24.5638, lng: 84.7976 };
+    const delta = 0.25;
+    params.set(
+      'viewbox',
+      `${(center.lng - delta).toFixed(4)},${(center.lat + delta).toFixed(4)},${(
+        center.lng + delta
+      ).toFixed(4)},${(center.lat - delta).toFixed(4)}`
+    );
+    params.set('bounded', '0');
 
     const res = await fetchWithTimeout(`${NOMINATIM_BASE}/search?${params.toString()}`);
     if (!res.ok) return [];
@@ -153,12 +221,12 @@ export async function nominatimSearchPlaces(
         const lat = Number(item.lat);
         const lng = Number(item.lon);
         if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-        const formatted = formatNominatimAddress(item) || String(item.display_name || trimmed);
+        const formatted = formatNominatimAddress(item) || String(item.display_name || query);
         const parts = formatted.split(',').map((s) => s.trim()).filter(Boolean);
-        const mainText = item.name?.trim() || parts[0] || trimmed;
+        const mainText = item.name?.trim() || parts[0] || query;
         const secondaryText = parts.slice(parts[0] === mainText ? 1 : 0).join(', ');
         return {
-          placeId: String(item.place_id || `${lat},${lng}`),
+          placeId: `nom-${String(item.place_id || `${lat},${lng}`)}`,
           description: formatted,
           mainText,
           secondaryText,
@@ -172,12 +240,43 @@ export async function nominatimSearchPlaces(
   }
 }
 
+export async function nominatimSearchPlaces(
+  query: string,
+  biasCenter?: LatLngLiteral | null
+): Promise<FreePlaceSuggestion[]> {
+  const trimmed = query.trim();
+  if (trimmed.length < 2) return [];
+
+  const [photonRes, nomRes] = await Promise.allSettled([
+    queryPhotonPlaces(trimmed, biasCenter),
+    queryNominatimPlaces(trimmed, biasCenter),
+  ]);
+
+  const combined: FreePlaceSuggestion[] = [
+    ...(photonRes.status === 'fulfilled' ? photonRes.value : []),
+    ...(nomRes.status === 'fulfilled' ? nomRes.value : []),
+  ];
+
+  // Deduplicate nearby identical suggestions (~80m)
+  const deduped: FreePlaceSuggestion[] = [];
+  for (const item of combined) {
+    const duplicate = deduped.some(
+      (existing) =>
+        existing.description.toLowerCase() === item.description.toLowerCase() ||
+        (Math.abs(existing.lat - item.lat) < 0.0008 && Math.abs(existing.lng - item.lng) < 0.0008 &&
+          existing.mainText.toLowerCase() === item.mainText.toLowerCase())
+    );
+    if (!duplicate) deduped.push(item);
+  }
+
+  return deduped.slice(0, 7);
+}
+
 export async function fetchOsrmRoute(
   origin: LatLngLiteral,
   destination: LatLngLiteral
 ): Promise<FreeRouteResult> {
   const straightMeters = haversineDistanceMeters(origin, destination);
-  // Rough urban India speed fallback (~22 km/h)
   const fallbackDuration = Math.max(120, Math.round(straightMeters / (22000 / 3600)));
   const fallback: FreeRouteResult = {
     path: [

@@ -188,6 +188,8 @@ export interface Order {
   userName: string;
   userPhone: string;
   userEmail?: string; // For email notifications
+  shopEmail?: string;
+  adminEmail?: string;
   items: CartItem[];
   total: number;
   subtotal: number;
