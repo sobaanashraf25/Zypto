@@ -68,24 +68,29 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     
     const cartItemId = `${item.id}-${variant?.id || 'default'}`;
     setCart((prev) => {
-      // Check stock using latest state
-      const currentInCart = prev.find(i => i.id === item.id)?.quantity || 0;
+      // Check total stock across all variants of this product using latest state
+      const currentInCart = prev
+        .filter((i) => i.id === item.id)
+        .reduce((sum, i) => sum + i.quantity, 0);
       if (item.stock !== undefined && item.stock <= currentInCart) {
-        setTimeout(() => toast.error('Out of stock'), 0);
+        setTimeout(() => toast.error('Out of stock', { id: 'cart-toast' }), 0);
         return prev;
       }
 
       const existing = prev.find(i => `${i.id}-${i.selectedVariant?.id || 'default'}` === cartItemId);
       if (existing) {
         playSound('pop');
-        setTimeout(() => toast.success('Quantity updated'), 0);
         return prev.map(i => `${i.id}-${i.selectedVariant?.id || 'default'}` === cartItemId 
-          ? { ...i, quantity: i.quantity + 1 } 
+          ? {
+              ...i,
+              quantity: i.quantity + 1,
+              ...(instructions ? { specialInstructions: instructions } : {}),
+            }
           : i
         );
       }
       playSound('pop');
-      setTimeout(() => toast.success('Added to cart'), 0);
+      setTimeout(() => toast.success('Added to cart', { id: 'cart-toast', duration: 1200 }), 0);
       return [...prev, { ...item, quantity: 1, selectedVariant: variant, selectedExtras, specialInstructions: instructions }];
     });
   };
@@ -97,18 +102,16 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (id === cartItemId) {
           const newQty = i.quantity + delta;
           if (delta > 0) {
-            // Check stock again
             const product = foodItems.find(p => p.id === i.id);
-            if (product && product.stock < newQty) {
-              toast.error('No more stock available');
+            const totalForProduct = prev
+              .filter(p => p.id === i.id)
+              .reduce((sum, p) => sum + p.quantity, 0);
+            if (product && product.stock !== undefined && product.stock < totalForProduct + delta) {
+              setTimeout(() => toast.error('No more stock available', { id: 'cart-toast' }), 0);
               return i;
             }
           }
-          if (newQty === 0) {
-            playSound('pop');
-          } else {
-            playSound('pop');
-          }
+          playSound('pop');
           return { ...i, quantity: newQty };
         }
         return i;
@@ -157,9 +160,15 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, 0);
   const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
   const savings = cart.reduce((sum, item) => {
-    if (item.discountPercentage) {
-      const originalPrice = item.price / (1 - item.discountPercentage / 100);
-      return sum + (originalPrice - item.price) * item.quantity;
+    const basePrice = item.selectedVariant ? item.selectedVariant.price : item.price;
+    const explicitMrp = item.selectedVariant?.mrp;
+    if (explicitMrp && explicitMrp > basePrice) {
+      return sum + (explicitMrp - basePrice) * item.quantity;
+    }
+    const discPct = item.selectedVariant?.discountPercentage ?? item.discountPercentage ?? 0;
+    if (discPct > 0 && discPct < 100) {
+      const originalPrice = Math.round(basePrice / (1 - discPct / 100));
+      return sum + Math.max(0, originalPrice - basePrice) * item.quantity;
     }
     return sum;
   }, 0);

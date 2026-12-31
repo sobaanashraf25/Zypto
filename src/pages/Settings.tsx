@@ -4,11 +4,15 @@ import { ArrowLeft, Bell, Shield, HelpCircle, Info, ChevronRight, Globe, Check }
 import { motion, AnimatePresence } from 'motion/react';
 import { toast } from 'sonner';
 import { useAppContext } from '../context/AppContext';
+import { useBackHandler, useSafeBack } from '../lib/backHandler';
 
 const Settings: React.FC = () => {
   const navigate = useNavigate();
+  const safeBack = useSafeBack('/profile');
   const { language: currentLanguage, setLanguage: setCurrentLanguage } = useAppContext();
   const [languageMenuOpen, setLanguageMenuOpen] = useState(false);
+
+  useBackHandler(languageMenuOpen, () => setLanguageMenuOpen(false));
 
   const handleSettingClick = (action: string) => {
     switch(action) {
@@ -46,8 +50,11 @@ const Settings: React.FC = () => {
 
   return (
     <div className="bg-gray-50 min-h-screen pb-40 max-w-md mx-auto transition-colors duration-300">
-      <div className="sticky top-0 z-50 bg-white px-4 py-4 flex items-center gap-3 border-b border-gray-100 shadow-sm">
-        <button onClick={() => navigate(-1)} className="p-1 active:scale-90 transition-transform">
+      <div
+        className="sticky top-0 z-50 bg-white px-4 py-4 flex items-center gap-3 border-b border-gray-100 shadow-sm"
+        style={{ paddingTop: 'calc(1rem + env(safe-area-inset-top, 0px))' }}
+      >
+        <button type="button" onClick={safeBack} className="p-1 active:scale-90 transition-transform">
           <ArrowLeft size={24} className="text-gray-800" />
         </button>
         <h1 className="text-lg font-black text-gray-900 uppercase tracking-tight italic">Settings</h1>

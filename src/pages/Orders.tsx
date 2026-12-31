@@ -11,36 +11,74 @@ import { toast } from 'sonner';
 import { useAppContext } from '../context/AppContext';
 import Invoice from '../components/Invoice';
 import PageTutorial from '../components/PageTutorial';
+import { useBackHandler, useSafeBack } from '../lib/backHandler';
+import { updateOrderStatusWithInventorySync } from '../lib/inventory';
 
 const Orders: React.FC = () => {
   const { orders, user, profile, addReview, foodItems, addToCart } = useAppContext();
   const navigate = useNavigate();
+  const safeBack = useSafeBack('/');
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
   const [selectedOrderForInvoice, setSelectedOrderForInvoice] = useState<Order | null>(null);
+  const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
+  const [isCancellingId, setIsCancellingId] = useState<string | null>(null);
   const [rating, setRating] = useState(5);
   const [deliveryRating, setDeliveryRating] = useState(5);
   const [comment, setComment] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  useBackHandler(Boolean(selectedOrderForInvoice), () => {
+    setSelectedOrderForInvoice(null);
+    return true;
+  });
+
+  useBackHandler(Boolean(selectedOrder) && !selectedOrderForInvoice, () => {
+    setSelectedOrder(null);
+    return true;
+  });
+
   const handleReorder = (order: Order) => {
-    let allAdded = true;
-    order.items.forEach(item => {
-      const fullItem = foodItems.find(fi => fi.id === item.id);
-      if (fullItem) {
-        addToCart(
-          fullItem, 
-          item.selectedVariant || undefined, 
-          item.specialInstructions || undefined, 
-          item.selectedExtras || undefined
-        );
+    let addedCount = 0;
+    let missingCount = 0;
+    order.items.forEach((item) => {
+      const fullItem = foodItems.find((fi) => fi.id === item.id);
+      if (fullItem && fullItem.stock !== 0 && fullItem.available !== false) {
+        const qty = Math.max(1, Number(item.quantity) || 1);
+        for (let q = 0; q < qty; q++) {
+          addToCart(
+            fullItem,
+            item.selectedVariant || undefined,
+            item.specialInstructions || undefined,
+            item.selectedExtras || undefined
+          );
+        }
+        addedCount += 1;
       } else {
-        allAdded = false;
-        toast.error(`Item ${item.name} is no longer available`);
+        missingCount += 1;
       }
     });
-    if (allAdded) {
-      toast.success('All items added to cart!');
+    if (addedCount > 0) {
+      toast.success(
+        missingCount > 0
+          ? `Added available items (${missingCount} unavailable)`
+          : 'All items added to cart!'
+      );
       navigate('/cart');
+    } else {
+      toast.error('Items in this order are currently unavailable');
+    }
+  };
+
+  const handleCancelOrder = async (orderId: string) => {
+    setIsCancellingId(orderId);
+    try {
+      await updateOrderStatusWithInventorySync(orderId, 'cancelled');
+      toast.success('Order cancelled');
+      setConfirmCancelId(null);
+    } catch {
+      toast.error('Could not cancel order right now');
+    } finally {
+      setIsCancellingId(null);
     }
   };
 
@@ -103,13 +141,19 @@ const Orders: React.FC = () => {
 
   return (
     <div className="bg-bg-main min-h-screen pb-40 max-w-md mx-auto transition-colors duration-300">
-      <div className="sticky top-0 z-50 bg-bg-glass backdrop-blur-xl border-b border-border-subtle px-4 py-6 flex items-center gap-4">
-        <button 
-          onClick={() => navigate(-1)} 
-          className="p-3 bg-bg-elevated text-text-primary rounded-2xl shadow-soft hover:shadow-medium transition-all active:scale-90"
+      <div
+        className="sticky top-0 z-50 bg-bg-glass backdrop-blur-xl border-b border-border-subtle px-4 py-6 flex items-center gap-4"
+        style={{ paddingTop: 'calc(1.25rem + env(safe-area-inset-top, 0px))' }}
+      >
+        <motion.button 
+          type="button"
+          whileTap={{ scale: 0.9 }}
+          onClick={safeBack} 
+          aria-label="Go back"
+          className="p-3 bg-bg-elevated text-text-primary rounded-2xl shadow-soft hover:shadow-medium transition-all"
         >
           <ArrowLeft size={24} />
-        </button>
+        </motion.button>
         <div className="flex flex-col">
           <h1 className="text-xl font-black text-text-primary tracking-tight uppercase">My Orders</h1>
           <span className="text-[10px] font-black text-text-muted uppercase tracking-[0.2em]">{orders.length} TOTAL RECORDS</span>
@@ -183,6 +227,35 @@ const Orders: React.FC = () => {
                     >
                       Invoice <FileText size={14} />
                     </button>
+                    {order.status === 'pending' && (
+                      confirmCancelId === order.id ? (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={isCancellingId === order.id}
+                            onClick={() => handleCancelOrder(order.id)}
+                            className="text-[10px] font-black uppercase tracking-wider bg-red-600 text-white px-3 py-2.5 rounded-2xl active:scale-95 transition-all"
+                          >
+                            {isCancellingId === order.id ? '...' : 'Confirm Cancel'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmCancelId(null)}
+                            className="text-[10px] font-black uppercase tracking-wider bg-gray-100 text-gray-700 px-3 py-2.5 rounded-2xl active:scale-95 transition-all"
+                          >
+                            Keep
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmCancelId(order.id)}
+                          className="flex items-center gap-1.5 text-red-600 text-[10px] font-black uppercase tracking-widest bg-red-50 px-4 py-2.5 rounded-2xl border border-red-200 active:scale-95 transition-all"
+                        >
+                          Cancel <XCircle size={14} />
+                        </button>
+                      )
+                    )}
                     <button 
                       onClick={() => navigate(`/orders/${order.id}`)}
                       className="flex items-center gap-2 text-primary text-[10px] font-black uppercase tracking-widest bg-primary/10 px-4 py-2.5 rounded-2xl border border-primary/20 active:scale-95 transition-all shadow-soft"

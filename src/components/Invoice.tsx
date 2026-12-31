@@ -106,7 +106,7 @@ const Invoice: React.FC<InvoiceProps> = ({ order, onClose }) => {
                 {shopSettings?.shopAddress || 'Sherghati, Bihar 824211'}
               </p>
               <p className="text-xs text-text-muted mt-0.5">
-                {shopSettings?.shopPhone || '+91 9234999121'} • {shopSettings?.contactEmail || 'ashrafsobaan@gmail.com'}
+                {shopSettings?.shopPhone || '+91 9234999121'} • {shopSettings?.contactEmail || 'letszypto@gmail.com'}
               </p>
             </div>
             <div className="sm:text-right">

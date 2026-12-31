@@ -2,9 +2,11 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
 import { useProduct } from '../context/ProductContext';
-import { ArrowLeft, Trash2, Plus, Minus, ChevronRight, ChevronLeft, ShoppingBag, ShieldCheck, Info, MapPin, MessageSquare, Tag, X, Star, Zap, Clock, Truck, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, Banknote, Plus, Minus, ChevronRight, ChevronLeft, ShoppingBag, Info, MapPin, Tag, X, Zap, Clock, Truck, CheckCircle2 } from 'lucide-react';
 import { useAppContext } from '../context/AppContext';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion } from 'motion/react';
+import { collection, query as fsQuery, where, getDocs } from 'firebase/firestore';
+import { db } from '../firebase';
 import { calculateDistance, ZYPTO_STORE_COORDS } from '../lib/distance';
 import { toast } from 'sonner';
 import { cn } from '../lib/utils';
@@ -13,14 +15,23 @@ import FoodCard from '../components/FoodCard';
 import PageTutorial from '../components/PageTutorial';
 import { getCardImageUrl, normalizeImageUrl } from '../lib/imageQuality';
 import { calculateOrderBill } from '../lib/pricing';
+import { useSafeBack } from '../lib/backHandler';
+import { LocationPickerModal } from '../components/maps/LocationPickerModal';
+
+const FALLBACK_CART_IMG = `data:image/svg+xml;utf8,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect width="120" height="120" rx="18" fill="#F4F6F9"/><rect x="34" y="42" width="52" height="44" rx="10" fill="#DDE5EE"/><path d="M46 42v-4a14 14 0 0 1 28 0v4" fill="none" stroke="#94A3B8" stroke-width="5" stroke-linecap="round"/></svg>'
+)}`;
 
 const Cart: React.FC = () => {
   const { shopSettings } = useProduct();
   const { cart, updateCartItemQuantity, removeFromCart, clearCart, subtotal, savings, recommendations } = useCart();
-  const { profile, userLocation, hasGoldSubscription } = useAppContext();
+  const { profile, userLocation, hasGoldSubscription, updateProfile, updateUserLocation } = useAppContext();
   const navigate = useNavigate();
+  const safeBack = useSafeBack('/');
   const [couponCode, setCouponCode] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState<any>(null);
+  const [isApplyingCoupon, setIsApplyingCoupon] = useState(false);
+  const [isLocationPickerOpen, setIsLocationPickerOpen] = useState(false);
   const [couponError, setCouponError] = useState('');
   const [distance, setDistance] = useState(0);
   const [donationAmount, setDonationAmount] = useState<number>(0);
@@ -83,6 +94,55 @@ const Cart: React.FC = () => {
   const hasPro = hasGoldSubscription || isProAdded;
   const etaLabel = shopSettings?.preparationTime || '15 mins';
 
+  const applyCartCoupon = async (rawCode?: string) => {
+    const code = (rawCode ?? couponCode).trim().toUpperCase();
+    if (!code) return;
+    setIsApplyingCoupon(true);
+    setCouponError('');
+    try {
+      const q = fsQuery(collection(db, 'coupons'), where('code', '==', code));
+      const snap = await getDocs(q);
+      if (snap.empty) {
+        setCouponError('Invalid coupon code');
+        return;
+      }
+      const couponData = { id: snap.docs[0].id, ...snap.docs[0].data() } as any;
+      if (!couponData.active) {
+        setCouponError('This coupon is no longer active');
+        return;
+      }
+      if (couponData.expiryDate) {
+        const expDate = new Date(`${couponData.expiryDate}T23:59:59.999`);
+        if (Number.isFinite(expDate.getTime()) && expDate < new Date()) {
+          setCouponError('Coupon has expired');
+          return;
+        }
+      }
+      if (couponData.maxUsage > 0 && (couponData.usedCount || 0) >= couponData.maxUsage) {
+        setCouponError('Coupon usage limit reached');
+        return;
+      }
+      if (subtotal < (couponData.minOrder || 0)) {
+        setCouponError(`Minimum order amount is ₹${couponData.minOrder}`);
+        return;
+      }
+      const alreadyUsed =
+        profile?.usedCoupons?.includes(couponData.code) ||
+        (Array.isArray(couponData.usedBy) && profile?.uid && couponData.usedBy.includes(profile.uid));
+      if (alreadyUsed) {
+        setCouponError('You have already used this coupon');
+        return;
+      }
+      setAppliedCoupon(couponData);
+      setCouponCode(couponData.code);
+      toast.success(`Coupon ${couponData.code} applied!`);
+    } catch {
+      setCouponError('Could not verify coupon');
+    } finally {
+      setIsApplyingCoupon(false);
+    }
+  };
+
   if (cart.length === 0) {
     return (
       <div className="min-h-[calc(100dvh-110px)] flex flex-col bg-white max-w-md mx-auto pb-36">
@@ -94,11 +154,9 @@ const Cart: React.FC = () => {
               transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
               className="w-full h-full"
             >
-              <img
-                src="https://cdn-icons-png.flaticon.com/512/11329/11329060.png"
-                alt="Empty Cart"
-                className="w-full h-full object-contain opacity-90"
-              />
+              <div className="w-full h-full rounded-[28px] bg-[#F4FBF7] border border-[#DCF2E4] flex items-center justify-center">
+                <ShoppingBag size={56} className="text-[#1BA672]" strokeWidth={1.6} />
+              </div>
             </motion.div>
           </div>
 
@@ -149,34 +207,56 @@ const Cart: React.FC = () => {
   return (
     <div className="bg-bg-sub min-h-screen pb-40 max-w-md mx-auto relative overflow-x-clip">
       {/* Header */}
-      <div className="bg-white px-4 py-4 flex flex-col gap-4 sticky top-0 z-50 border-b border-border-subtle shadow-sm">
-        <div className="flex items-center gap-4">
-          <button onClick={() => navigate(-1)} className="p-2 hover:bg-gray-100 rounded-full transition-colors">
-            <ChevronLeft size={24} />
-          </button>
-          <div className="flex flex-col">
-            <h1 className="text-base font-black uppercase tracking-tight text-gray-900 leading-none">Checkout</h1>
-            <span className="text-[10px] font-bold text-gray-400 mt-1 uppercase tracking-widest">{cart.length} Items</span>
+      <div
+        className="bg-white px-4 py-4 flex flex-col gap-3 sticky top-0 z-50 border-b border-border-subtle shadow-sm"
+        style={{ paddingTop: 'calc(1rem + env(safe-area-inset-top, 0px))' }}
+      >
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.9 }}
+              onClick={safeBack}
+              aria-label="Go back"
+              className="p-2 hover:bg-gray-100 rounded-full transition-colors"
+            >
+              <ChevronLeft size={24} />
+            </motion.button>
+            <div className="flex flex-col">
+              <h1 className="text-base font-black uppercase tracking-tight text-gray-900 leading-none">Your Cart</h1>
+              <span className="text-[10px] font-bold text-gray-400 mt-1 uppercase tracking-widest tabular-nums">
+                {cart.reduce((s, i) => s + i.quantity, 0)} Items
+              </span>
+            </div>
           </div>
+          <button
+            type="button"
+            onClick={() => clearCart()}
+            className="text-[10px] font-bold text-red-500 uppercase tracking-wider px-2.5 py-1.5 rounded-lg hover:bg-red-50 active:scale-95 transition-all"
+          >
+            Clear
+          </button>
         </div>
         
         {/* Delivery Address Bar */}
         <div 
-          onClick={() => navigate('/profile')}
+          onClick={() => setIsLocationPickerOpen(true)}
           className="flex items-center justify-between bg-gray-50 p-3 rounded-2xl border border-gray-100 group cursor-pointer hover:border-primary/20 transition-all"
         >
-          <div className="flex items-center gap-3">
-            <div className="bg-primary/10 p-2 rounded-xl text-primary">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="bg-primary/10 p-2 rounded-xl text-primary shrink-0">
               <MapPin size={18} />
             </div>
-            <div className="flex flex-col">
+            <div className="flex flex-col min-w-0">
               <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Delivering to {profile?.name || 'Home'}</span>
-              <p className="text-xs font-bold text-gray-900 truncate max-w-[200px] italic underline decoration-primary/30">
+              <p className="text-xs font-bold text-gray-900 truncate max-w-[200px]">
                 {profile?.address || 'Set your delivery address'}
               </p>
             </div>
           </div>
-          <button className="text-[10px] font-black text-primary uppercase tracking-widest px-3 py-1.5 bg-white rounded-lg shadow-sm">Change</button>
+          <span className="text-[10px] font-black text-[#131313] uppercase tracking-widest px-3 py-1.5 bg-[#FFCE00] rounded-lg shadow-sm shrink-0">
+            Change
+          </span>
         </div>
       </div>
 
@@ -221,19 +301,40 @@ const Cart: React.FC = () => {
         <div className="bg-white rounded-xl p-4 shadow-sm space-y-4">
           {cart.map((item) => {
             const cartItemId = `${item.id}-${item.selectedVariant?.id || 'default'}`;
+            const unitPrice = item.selectedVariant ? item.selectedVariant.price : item.price;
+            const extrasPrice = item.selectedExtras?.reduce((s, e) => s + e.price, 0) || 0;
+            const discountPct = Number(item.selectedVariant?.discountPercentage ?? item.discountPercentage ?? 0);
+            const mrpUnit = Number(item.selectedVariant?.mrp ?? item.mrp ?? 0);
+            const perUnitSaved =
+              mrpUnit > unitPrice
+                ? Math.round(mrpUnit - unitPrice)
+                : discountPct > 0 && discountPct < 100
+                ? Math.round(unitPrice / (1 - discountPct / 100) - unitPrice)
+                : 0;
+            const imgSrc = getCardImageUrl(normalizeImageUrl(item.image)) || FALLBACK_CART_IMG;
+
             return (
               <div key={cartItemId} className="flex gap-3">
-                <img
-                  src={getCardImageUrl(normalizeImageUrl(item.image)) || item.image}
-                  alt={item.name}
-                  referrerPolicy="no-referrer"
-                  onError={(e) => {
-                    const fallback = 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=480&q=85';
-                    if (e.currentTarget.src !== fallback) e.currentTarget.src = fallback;
-                  }}
-                  className="w-16 h-16 object-contain rounded-lg border border-border-subtle bg-[#F5F7FA] p-1"
-                />
-                <div className="flex-1 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setSelectedProduct(item)}
+                  className="shrink-0 rounded-lg focus:outline-none active:scale-95 transition-transform"
+                  aria-label={`View ${item.name}`}
+                >
+                  <img
+                    src={imgSrc}
+                    alt={item.name}
+                    referrerPolicy="no-referrer"
+                    onError={(e) => {
+                      if (e.currentTarget.src !== FALLBACK_CART_IMG) e.currentTarget.src = FALLBACK_CART_IMG;
+                    }}
+                    className="w-16 h-16 object-contain rounded-lg border border-border-subtle bg-[#F5F7FA] p-1"
+                  />
+                </button>
+                <div
+                  onClick={() => setSelectedProduct(item)}
+                  className="flex-1 min-w-0 cursor-pointer"
+                >
                   <h4 className="text-sm font-black text-gray-900 truncate uppercase tracking-tight">{item.name}</h4>
                   <div className="flex flex-col gap-0.5 mt-1">
                     <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest leading-none">
@@ -247,23 +348,118 @@ const Cart: React.FC = () => {
                   </div>
                   <div className="flex items-center gap-2 mt-2">
                     <span className="text-sm font-black text-gray-900">
-                      ₹{(item.selectedVariant ? item.selectedVariant.price : item.price) + (item.selectedExtras?.reduce((s, e) => s + e.price, 0) || 0)}
+                      ₹{unitPrice + extrasPrice}
                     </span>
-                    {item.discountPercentage && (
+                    {perUnitSaved > 0 && (
                       <span className="text-[10px] font-bold text-green-600 uppercase tracking-widest bg-green-50 px-1.5 py-0.5 rounded-md">
-                        Saved ₹{Math.round((item.price / (1 - item.discountPercentage / 100)) - item.price)}
+                        Saved ₹{perUnitSaved * item.quantity}
                       </span>
                     )}
                   </div>
                 </div>
-                <div className="flex items-center gap-3 bg-accent text-white rounded-lg h-fit px-2 py-1">
-                  <button onClick={() => updateCartItemQuantity(cartItemId, -1)}><Minus size={14} /></button>
-                  <span className="text-xs font-bold">{item.quantity}</span>
-                  <button onClick={() => updateCartItemQuantity(cartItemId, 1)}><Plus size={14} /></button>
+                <div className="flex items-center gap-2.5 bg-accent text-white rounded-xl h-8 px-2 self-center shadow-sm">
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.8 }}
+                    onClick={() => updateCartItemQuantity(cartItemId, -1)}
+                    className="w-6 h-full flex items-center justify-center"
+                    aria-label="Decrease quantity"
+                  >
+                    <Minus size={14} strokeWidth={3} />
+                  </motion.button>
+                  <motion.span
+                    key={item.quantity}
+                    initial={{ scale: 1.25 }}
+                    animate={{ scale: 1 }}
+                    transition={{ duration: 0.14 }}
+                    className="text-xs font-black min-w-[16px] text-center tabular-nums"
+                  >
+                    {item.quantity}
+                  </motion.span>
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.8 }}
+                    onClick={() => updateCartItemQuantity(cartItemId, 1)}
+                    className="w-6 h-full flex items-center justify-center"
+                    aria-label="Increase quantity"
+                  >
+                    <Plus size={14} strokeWidth={3} />
+                  </motion.button>
                 </div>
               </div>
             );
           })}
+        </div>
+
+        {/* Apply Coupon & Rewards Vault */}
+        <div className="bg-white rounded-2xl p-4 shadow-sm border border-border-subtle space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Tag size={16} className="text-accent" />
+              <h3 className="text-xs font-black uppercase tracking-wider text-text-primary">
+                Apply Promo Coupon
+              </h3>
+            </div>
+            {appliedCoupon && (
+              <button
+                type="button"
+                onClick={() => {
+                  setAppliedCoupon(null);
+                  setCouponCode('');
+                  setCouponError('');
+                }}
+                className="text-[10px] font-bold text-red-500 uppercase tracking-wider"
+              >
+                Remove
+              </button>
+            )}
+          </div>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={couponCode}
+              onChange={(e) => {
+                setCouponCode(e.target.value.toUpperCase());
+                setCouponError('');
+              }}
+              disabled={Boolean(appliedCoupon)}
+              placeholder="Enter coupon code"
+              className="flex-1 bg-bg-sub border border-border-subtle rounded-xl px-3.5 py-2.5 text-xs font-bold uppercase tracking-wider text-text-primary focus:outline-none focus:border-accent"
+            />
+            <button
+              type="button"
+              disabled={isApplyingCoupon || Boolean(appliedCoupon) || !couponCode.trim()}
+              onClick={() => applyCartCoupon()}
+              className="px-4 py-2.5 rounded-xl bg-[#131313] text-white text-[11px] font-black uppercase tracking-wider disabled:opacity-45 active:scale-95 transition-all"
+            >
+              {isApplyingCoupon ? '...' : appliedCoupon ? 'Applied' : 'Apply'}
+            </button>
+          </div>
+          {couponError && (
+            <p className="text-[11px] font-bold text-red-600">{couponError}</p>
+          )}
+          {appliedCoupon && (
+            <p className="text-[11px] font-bold text-accent">
+              Saved ₹{discount} with {appliedCoupon.code}!
+            </p>
+          )}
+          {!appliedCoupon && profile?.rewards && profile.rewards.filter((r: string) => !profile.usedCoupons?.includes(r)).length > 0 && (
+            <div className="flex items-center gap-2 overflow-x-auto hide-scrollbar pt-1">
+              {profile.rewards
+                .filter((r: string) => !profile.usedCoupons?.includes(r))
+                .slice(0, 4)
+                .map((reward: string) => (
+                  <button
+                    key={reward}
+                    type="button"
+                    onClick={() => applyCartCoupon(reward)}
+                    className="shrink-0 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-accent text-[10px] font-black uppercase tracking-wider active:scale-95 transition-transform"
+                  >
+                    Use {reward}
+                  </button>
+                ))}
+            </div>
+          )}
         </div>
 
         {/* Recommendations Section */}
@@ -486,44 +682,91 @@ const Cart: React.FC = () => {
       </div>
 
       {/* Footer Payment Bar */}
-      <div className="fixed bottom-0 left-0 right-0 bg-white p-4 border-t border-border-subtle max-w-md mx-auto z-[100] shadow-2xl">
+      <div
+        className="fixed bottom-0 left-0 right-0 bg-white px-4 pt-3.5 border-t border-border-subtle max-w-md mx-auto z-[100] shadow-2xl"
+        style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))' }}
+      >
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-bg-sub rounded-lg flex items-center justify-center">
-              <img src="https://cdn-icons-png.flaticon.com/512/179/179457.png" className="w-6 h-6 object-contain" alt="Pay" />
+            <div className="w-10 h-10 bg-emerald-50 text-[#1BA672] rounded-lg flex items-center justify-center shrink-0">
+              <Banknote size={20} strokeWidth={2.2} />
             </div>
             <div className="flex flex-col">
               <span className="text-xs font-bold uppercase">Cash on Delivery</span>
               <span className="text-[10px] text-amber-700 font-bold">Online Payment Coming Soon</span>
             </div>
           </div>
-          <button 
+          <motion.button 
+            type="button"
+            whileTap={{ scale: 0.97 }}
             onClick={() => {
               if (subtotal < minOrderAmount) {
                 toast.error(`Minimum order amount is ₹${minOrderAmount}. Please add more items.`);
                 return;
               }
               navigate('/checkout', { 
-                state: { subtotal, discount, deliveryFee, handlingFee, smallCartFee, proFee, platformFee, packagingFee, surgeFee, rainFee, convenienceFee, codCharge, taxPercentage, taxAmount, isProAdded, distance, donationAmount, total } 
+                state: {
+                  subtotal,
+                  discount,
+                  couponCode: appliedCoupon?.code || null,
+                  couponId: appliedCoupon?.id || null,
+                  deliveryFee,
+                  handlingFee,
+                  smallCartFee,
+                  proFee,
+                  platformFee,
+                  packagingFee,
+                  surgeFee,
+                  rainFee,
+                  convenienceFee,
+                  codCharge,
+                  taxPercentage,
+                  taxAmount,
+                  isProAdded,
+                  distance,
+                  donationAmount,
+                  total,
+                } 
               });
             }}
             className={cn(
-              "flex-1 py-3 rounded-xl flex items-center justify-between px-6 shadow-lg transition-all",
+              "flex-1 py-3 rounded-xl flex items-center justify-between px-5 shadow-lg transition-all",
               subtotal < minOrderAmount 
                 ? "bg-gray-200 text-gray-500 shadow-none cursor-not-allowed" 
-                : "bg-accent text-white shadow-accent/20 active:scale-[0.98]"
+                : "bg-accent text-white shadow-accent/20"
             )}
           >
             <div className="flex flex-col items-start leading-tight">
-              <span className="text-sm font-black">₹{total}</span>
+              <span className="text-sm font-black tabular-nums">₹{total}</span>
               <span className="text-[10px] font-bold opacity-80 uppercase">TOTAL</span>
             </div>
-            <div className="flex items-center gap-1 font-bold">
+            <div className="flex items-center gap-1 font-bold text-sm">
               {subtotal < minOrderAmount ? `Add ₹${minOrderAmount - subtotal} more` : 'Proceed to pay'} <ChevronRight size={18} strokeWidth={3} />
             </div>
-          </button>
+          </motion.button>
         </div>
       </div>
+
+      <LocationPickerModal
+        isOpen={isLocationPickerOpen}
+        onClose={() => setIsLocationPickerOpen(false)}
+        title="Set Delivery Location"
+        initialAddress={profile?.address || ''}
+        initialCoords={userLocation}
+        onConfirm={(newAddress, newCoords) => {
+          updateProfile({ address: newAddress });
+          updateUserLocation(newCoords);
+          toast.success('Location saved!');
+        }}
+      />
+
+      {selectedProduct && (
+        <FoodDetailModal
+          item={selectedProduct}
+          isOpen={Boolean(selectedProduct)}
+          onClose={() => setSelectedProduct(null)}
+        />
+      )}
     </div>
   );
 };

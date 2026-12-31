@@ -1,10 +1,10 @@
 import React from 'react';
-import { ArrowLeft, Smartphone, Truck, CheckCircle2, ShieldCheck, Share2, MoreVertical } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { ArrowLeft, CheckCircle2, ShieldCheck, Share2, MoreVertical } from 'lucide-react';
 import { PWAInstallButton } from '../components/PWAInstallButton';
+import { useSafeBack } from '../lib/backHandler';
 
 const DownloadAPK: React.FC = () => {
-  const navigate = useNavigate();
+  const safeBack = useSafeBack('/profile');
 
   return (
     <div className="min-h-screen bg-bg-main pb-28 max-w-md mx-auto">
@@ -13,7 +13,8 @@ const DownloadAPK: React.FC = () => {
         style={{ paddingTop: 'calc(1rem + env(safe-area-inset-top, 0px))' }}
       >
         <button
-          onClick={() => navigate(-1)}
+          type="button"
+          onClick={safeBack}
           className="p-2.5 bg-bg-card border border-border-subtle text-text-primary rounded-xl shadow-soft active:scale-95 transition-transform"
           aria-label="Go back"
         >

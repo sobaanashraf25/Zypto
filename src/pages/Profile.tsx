@@ -3,22 +3,46 @@ import { useNavigate } from 'react-router-dom';
 import { useAppContext } from '../context/AppContext';
 import { auth } from '../firebase';
 import { signOut } from 'firebase/auth';
-import { User, MapPin, ShoppingBag, Heart, Settings, LogOut, ChevronRight, Star, ShieldCheck, Edit3, Save, Truck, Info, PhoneCall, Bell, Gift, Code2, Smartphone, Instagram, Store, Camera, RefreshCw, Zap } from 'lucide-react';
-import { getStorage, ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-const storage = getStorage();
-
 import { toast } from 'sonner';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
 import { formatDate, formatTime, safeGetDate } from '../lib/dateUtils';
 import PageTutorial from '../components/PageTutorial';
 import { PWAInstallButton } from '../components/PWAInstallButton';
-import { isAdminPanelAllowed, isDeliveryPortalAllowed } from '../config';
+import { isAdminPanelAllowed, isDeliveryPortalAllowed, isShopPortalAllowed } from '../config';
+import { uploadImageToImgbb } from '../services/imgbbService';
+import { LocationPickerModal } from '../components/maps/LocationPickerModal';
+import {
+  User,
+  MapPin,
+  ShoppingBag,
+  Heart,
+  Settings,
+  LogOut,
+  ChevronRight,
+  Star,
+  ShieldCheck,
+  Edit3,
+  Save,
+  Truck,
+  Info,
+  PhoneCall,
+  Bell,
+  Gift,
+  Code2,
+  Smartphone,
+  Instagram,
+  Store,
+  Camera,
+  RefreshCw,
+  Zap,
+} from 'lucide-react';
 
 const Profile = () => {
-  const { profile, user, isAdmin, isShop, isDelivery, updateProfile, orders, hasGoldSubscription, buySubscription } = useAppContext();
+  const { profile, user, isAdmin, isShop, isDelivery, updateProfile, updateUserLocation, userLocation, orders, hasGoldSubscription, buySubscription } = useAppContext();
   const navigate = useNavigate();
   const [isEditingAddress, setIsEditingAddress] = useState(false);
+  const [isLocationPickerOpen, setIsLocationPickerOpen] = useState(false);
   const [isEditingPhone, setIsEditingPhone] = useState(false);
   const [address, setAddress] = useState(profile?.address || '');
   const [phone, setPhone] = useState(profile?.phone || '');
@@ -38,19 +62,17 @@ const Profile = () => {
     const file = e.target.files?.[0];
     if (!file || !user?.uid) return;
 
-    if (file.size > 2 * 1024 * 1024) {
-      toast.error('Image must be less than 2MB');
+    if (file.size > 4 * 1024 * 1024) {
+      toast.error('Image must be less than 4MB');
       return;
     }
 
     try {
       setIsUploading(true);
-      const storageRef = ref(storage, `profiles/${user.uid}_${Date.now()}`);
-      await uploadBytes(storageRef, file);
-      const url = await getDownloadURL(storageRef);
+      const url = await uploadImageToImgbb(file);
       await updateProfile({ photoURL: url });
       toast.success('Profile picture updated!');
-    } catch (error) {
+    } catch {
       toast.error('Failed to upload photo');
     } finally {
       setIsUploading(false);
@@ -71,11 +93,13 @@ const Profile = () => {
   const handleSaveAddress = async () => {
     await updateProfile({ address });
     setIsEditingAddress(false);
+    toast.success('Address saved', { id: 'profile-toast' });
   };
 
   const handleSavePhone = async () => {
     await updateProfile({ phone });
     setIsEditingPhone(false);
+    toast.success('Phone number saved', { id: 'profile-toast' });
   };
 
   const stats = React.useMemo(() => {
@@ -89,7 +113,7 @@ const Profile = () => {
 
   const menuItems = [
     ...(isAdmin && isAdminPanelAllowed() ? [{ icon: ShieldCheck, label: 'Admin Panel (Web)', path: '/admin' }] : []),
-    ...(isShop && isAdminPanelAllowed() ? [{ icon: Store, label: 'Shop Dashboard', path: '/shop-dashboard' }] : []),
+    ...(isShop && isShopPortalAllowed() ? [{ icon: Store, label: 'Shop Dashboard', path: '/shop-dashboard' }] : []),
     ...(isDelivery && isDeliveryPortalAllowed() ? [{ icon: Truck, label: 'Delivery Partner', path: '/delivery-dashboard' }] : []),
     { icon: ShoppingBag, label: 'Your Orders', path: '/orders' },
     { icon: Bell, label: 'Notifications', path: '/notifications' },
@@ -288,24 +312,33 @@ const Profile = () => {
               <div className="w-1.5 h-6 bg-primary rounded-full shadow-[0_0_10px_rgba(255,56,92,0.4)]" />
               <h2 className="text-xs font-black text-text-muted uppercase tracking-[0.25em]">My Primary Hub</h2>
             </div>
-            <button 
-              onClick={() => isEditingAddress ? handleSaveAddress() : setIsEditingAddress(true)}
-              className={cn(
-                "p-3 rounded-2xl transition-all flex items-center gap-3 shadow-soft active:scale-90",
-                isEditingAddress 
-                  ? 'bg-primary text-white px-5 shadow-large shadow-primary/20' 
-                  : 'bg-bg-elevated text-primary border border-border-subtle'
-              )}
-            >
-              {isEditingAddress ? (
-                <>
-                  <Save size={18} />
-                  <span className="text-[10px] font-black uppercase tracking-[0.2em]">Confirm</span>
-                </>
-              ) : (
-                <Edit3 size={18} />
-              )}
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setIsLocationPickerOpen(true)}
+                className="px-3 py-2.5 rounded-2xl bg-[#FFCE00] text-[#131313] text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 shadow-sm active:scale-95 transition-all"
+              >
+                <MapPin size={13} /> Map
+              </button>
+              <button 
+                onClick={() => isEditingAddress ? handleSaveAddress() : setIsEditingAddress(true)}
+                className={cn(
+                  "p-3 rounded-2xl transition-all flex items-center gap-2 shadow-soft active:scale-90",
+                  isEditingAddress 
+                    ? 'bg-primary text-white px-4 shadow-large shadow-primary/20' 
+                    : 'bg-bg-elevated text-primary border border-border-subtle'
+                )}
+              >
+                {isEditingAddress ? (
+                  <>
+                    <Save size={16} />
+                    <span className="text-[10px] font-black uppercase tracking-[0.15em]">Save</span>
+                  </>
+                ) : (
+                  <Edit3 size={16} />
+                )}
+              </button>
+            </div>
           </div>
           
           <AnimatePresence mode="wait">
@@ -461,27 +494,39 @@ const Profile = () => {
 
         {/* Action Menu */}
         <div className="bg-bg-card rounded-[2.5rem] overflow-hidden shadow-large border border-border-subtle divide-y divide-border-subtle">
-          {menuItems.map((item) => (
-            <button 
-              key={item.label}
-              onClick={() => {
-                if (item.path.startsWith('http')) {
-                  window.open(item.path, '_blank');
-                } else {
-                  navigate(item.path);
-                }
-              }}
-              className="w-full flex items-center justify-between px-8 py-6 active:bg-bg-sub transition-all group"
-            >
-              <div className="flex items-center gap-5">
-                <div className="w-12 h-12 bg-bg-sub/50 text-text-muted rounded-2xl flex items-center justify-center border border-border-subtle shadow-soft group-hover:scale-110 group-hover:text-primary transition-all">
-                  <item.icon size={22} />
+          {menuItems.map((item) =>
+            item.path.startsWith('http') ? (
+              <a
+                key={item.label}
+                href={item.path}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full flex items-center justify-between px-8 py-6 active:bg-bg-sub transition-all group"
+              >
+                <div className="flex items-center gap-5">
+                  <div className="w-12 h-12 bg-bg-sub/50 text-text-muted rounded-2xl flex items-center justify-center border border-border-subtle shadow-soft group-hover:scale-110 group-hover:text-primary transition-all">
+                    <item.icon size={22} />
+                  </div>
+                  <span className="text-sm font-black text-text-secondary uppercase tracking-tight group-hover:text-text-primary transition-colors">{item.label}</span>
                 </div>
-                <span className="text-sm font-black text-text-secondary uppercase tracking-tight group-hover:text-text-primary transition-colors">{item.label}</span>
-              </div>
-              <ChevronRight size={20} className="text-text-muted opacity-20 group-hover:opacity-100 group-hover:translate-x-1 transition-all" />
-            </button>
-          ))}
+                <ChevronRight size={20} className="text-text-muted opacity-20 group-hover:opacity-100 group-hover:translate-x-1 transition-all" />
+              </a>
+            ) : (
+              <button 
+                key={item.label}
+                onClick={() => navigate(item.path)}
+                className="w-full flex items-center justify-between px-8 py-6 active:bg-bg-sub transition-all group"
+              >
+                <div className="flex items-center gap-5">
+                  <div className="w-12 h-12 bg-bg-sub/50 text-text-muted rounded-2xl flex items-center justify-center border border-border-subtle shadow-soft group-hover:scale-110 group-hover:text-primary transition-all">
+                    <item.icon size={22} />
+                  </div>
+                  <span className="text-sm font-black text-text-secondary uppercase tracking-tight group-hover:text-text-primary transition-colors">{item.label}</span>
+                </div>
+                <ChevronRight size={20} className="text-text-muted opacity-20 group-hover:opacity-100 group-hover:translate-x-1 transition-all" />
+              </button>
+            )
+          )}
         </div>
 
         {/* Global Exit */}
@@ -506,6 +551,20 @@ const Profile = () => {
       <div className="text-center text-[10px] text-text-muted mt-12 mb-20 uppercase tracking-[0.4em] font-black opacity-30">
         Zypto SYSTEMS V1.1.2 - SECURED
       </div>
+
+      <LocationPickerModal
+        isOpen={isLocationPickerOpen}
+        onClose={() => setIsLocationPickerOpen(false)}
+        title="Set Delivery Location"
+        initialAddress={profile?.address || ''}
+        initialCoords={userLocation}
+        onConfirm={(newAddress, newCoords) => {
+          setAddress(newAddress);
+          updateProfile({ address: newAddress });
+          updateUserLocation(newCoords);
+          toast.success('Delivery hub saved!');
+        }}
+      />
     </div>
   );
 };

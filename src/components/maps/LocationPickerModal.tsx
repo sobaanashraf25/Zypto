@@ -8,6 +8,7 @@ import { FreeLeafletMap } from './FreeLeafletMap';
 import { LatLngLiteral, nominatimReverseGeocode } from '../../lib/freeMaps';
 import { getCurrentLocation } from '../../lib/location';
 import { ZYPTO_STORE_COORDS } from '../../lib/distance';
+import { useBackHandler } from '../../lib/backHandler';
 
 interface LocationPickerModalProps {
   isOpen: boolean;
@@ -30,6 +31,11 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
   const [address, setAddress] = useState(initialAddress);
   const [isLocating, setIsLocating] = useState(false);
   const [isResolving, setIsResolving] = useState(false);
+
+  useBackHandler(isOpen, () => {
+    onClose();
+    return true;
+  });
 
   useEffect(() => {
     if (isOpen) {

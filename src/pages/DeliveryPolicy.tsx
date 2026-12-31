@@ -1,16 +1,24 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Truck, Clock, ShieldCheck, MapPin } from 'lucide-react';
 import { motion } from 'motion/react';
+import { useSafeBack } from '../lib/backHandler';
 
 const DeliveryPolicy: React.FC = () => {
-  const navigate = useNavigate();
+  const safeBack = useSafeBack('/profile');
 
   return (
     <div className="min-h-screen bg-white max-w-md mx-auto pb-20">
-      <div className="bg-white px-4 py-6 flex items-center gap-4 sticky top-0 z-40 border-b border-gray-100">
-        <button onClick={() => navigate(-1)} className="p-2 hover:bg-gray-100 rounded-full transition-colors active:scale-90">
-          <ArrowLeft size={24} />
+      <div
+        className="bg-white px-4 py-4 flex items-center gap-4 sticky top-0 z-40 border-b border-gray-100"
+        style={{ paddingTop: 'calc(1rem + env(safe-area-inset-top, 0px))' }}
+      >
+        <button
+          type="button"
+          onClick={safeBack}
+          aria-label="Go back"
+          className="p-2.5 hover:bg-gray-100 rounded-full transition-colors active:scale-90"
+        >
+          <ArrowLeft size={22} />
         </button>
         <h1 className="text-xl font-black text-gray-900 tracking-tight">Delivery Policy</h1>
       </div>

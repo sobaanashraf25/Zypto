@@ -12,6 +12,7 @@ import PageTutorial from '../components/PageTutorial';
 import { FreeLeafletMap, FreeMapMarker } from '../components/maps/FreeLeafletMap';
 import { fetchOsrmRoute, LatLngLiteral } from '../lib/freeMaps';
 import { toast } from 'sonner';
+import { useBackHandler, useSafeBack } from '../lib/backHandler';
 
 // --- Types & Constants ---
 interface Message {
@@ -42,6 +43,7 @@ const getBearing = (start: [number, number], end: [number, number]) => {
 const OrderTracking: React.FC = () => {
   const { orderId } = useParams<{ orderId: string }>();
   const navigate = useNavigate();
+  const safeBack = useSafeBack('/orders');
   const { userLocation, shopSettings } = useAppContext();
 
   const [order, setOrder] = useState<Order | null>(null);
@@ -58,6 +60,16 @@ const OrderTracking: React.FC = () => {
   const [recenterSignal, setRecenterSignal] = useState(0);
   const [routeMeta, setRouteMeta] = useState<{ distanceKm?: number; durationMins?: number }>({});
   const [deliveryPartner, setDeliveryPartner] = useState<any>(null);
+
+  useBackHandler(showChat, () => {
+    setShowChat(false);
+    return true;
+  });
+
+  useBackHandler(showInvoice && !showChat, () => {
+    setShowInvoice(false);
+    return true;
+  });
 
   const prevPosRef = useRef<[number, number] | null>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
@@ -296,13 +308,19 @@ const OrderTracking: React.FC = () => {
     <div className="h-screen flex flex-col bg-bg-main max-w-md mx-auto relative overflow-hidden transition-colors duration-300">
       
       {/* Floating Controls */}
-      <div className="absolute top-4 left-4 right-4 z-[1000] flex items-center justify-between pointer-events-none">
-        <button 
-          onClick={() => navigate('/')} 
-          className="bg-white/90 backdrop-blur-md p-3.5 rounded-full shadow-2xl border border-gray-100 active:scale-90 transition-all pointer-events-auto"
+      <div
+        className="absolute top-4 left-4 right-4 z-[1000] flex items-center justify-between pointer-events-none"
+        style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
+      >
+        <motion.button 
+          type="button"
+          whileTap={{ scale: 0.9 }}
+          onClick={safeBack} 
+          aria-label="Go back"
+          className="bg-white/90 backdrop-blur-md p-3.5 rounded-full shadow-2xl border border-gray-100 transition-all pointer-events-auto"
         >
           <ArrowLeft size={24} className="text-gray-900" />
-        </button>
+        </motion.button>
 
         <div className="flex flex-col gap-3 pointer-events-auto">
           <button 
@@ -535,9 +553,17 @@ const OrderTracking: React.FC = () => {
             exit={{ x: '100%' }}
             className="fixed inset-0 z-[2000] bg-white flex flex-col"
           >
-            <div className="p-6 border-b border-gray-100 flex items-center justify-between">
+            <div
+              className="p-5 border-b border-gray-100 flex items-center justify-between"
+              style={{ paddingTop: 'calc(1.25rem + env(safe-area-inset-top, 0px))' }}
+            >
               <div className="flex items-center gap-4">
-                <button onClick={() => setShowChat(false)} className="p-3 bg-gray-50 rounded-2xl active:scale-90">
+                <button
+                  type="button"
+                  onClick={() => setShowChat(false)}
+                  aria-label="Close chat"
+                  className="p-3 bg-gray-50 rounded-2xl active:scale-90"
+                >
                   <ArrowLeft size={20} className="text-gray-900" />
                 </button>
                 <div>

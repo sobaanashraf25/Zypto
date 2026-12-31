@@ -23,6 +23,7 @@ import { formatTime, formatDate, safeGetDate } from '../lib/dateUtils';
 import { sendOrderUpdateEmail } from '../services/emailService';
 import { uploadImageToImgbb } from '../services/imgbbService';
 import { normalizeImageUrl, getImageLinkIssue } from '../lib/imageQuality';
+import { useBackHandler } from '../lib/backHandler';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar } from 'recharts';
 
 // --- Sub-Components ---
@@ -110,6 +111,8 @@ const ProductModal = ({ isOpen, onClose, onSave, product, categories }: any) => 
 
   const mainImageIssue = getImageLinkIssue(formData.image || '');
   const galleryInputIssue = getImageLinkIssue(newGalleryUrl || '');
+
+  useBackHandler(isOpen, onClose);
 
   if (!isOpen) return null;
 

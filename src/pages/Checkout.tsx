@@ -24,10 +24,12 @@ import { LocationPickerModal } from '../components/maps/LocationPickerModal';
 import { PlaceAutocompleteInput } from '../components/maps/PlaceAutocompleteInput';
 import { reserveStockForCart, releaseReservedStock, ReservedItem } from '../lib/inventory';
 import { calculateOrderBill } from '../lib/pricing';
+import { useBackHandler, useSafeBack } from '../lib/backHandler';
 
 const Checkout: React.FC = () => {
   const { cart, profile, clearCart, userLocation, shops, shopSettings, addCoupon, hasGoldSubscription, buySubscription, user } = useAppContext();
   const navigate = useNavigate();
+  const safeBack = useSafeBack('/cart');
   const location = useLocation();
   const checkoutData = location.state || {};
 
@@ -61,6 +63,8 @@ const Checkout: React.FC = () => {
   const [showScratchCard, setShowScratchCard] = useState(false);
   const [rewardCode, setRewardCode] = useState('');
   const [isRewardScratched, setIsRewardScratched] = useState(false);
+
+  useBackHandler(showScratchCard, () => setShowScratchCard(false));
 
   // Always recalculate subtotal & fees from live cart + live Admin shopSettings
   // so refreshing /checkout or tampering with navigation state cannot bypass fees.
@@ -581,9 +585,13 @@ const Checkout: React.FC = () => {
 
   return (
     <div className="bg-bg-main min-h-screen pb-40 max-w-md mx-auto relative overflow-x-clip">
-      <div className="bg-bg-glass backdrop-blur-xl border-b border-border-subtle px-4 py-6 flex items-center gap-4 sticky top-0 z-50 transition-colors">
+      <div
+        className="bg-bg-glass backdrop-blur-xl border-b border-border-subtle px-4 py-6 flex items-center gap-4 sticky top-0 z-50 transition-colors"
+        style={{ paddingTop: 'calc(1.5rem + env(safe-area-inset-top, 0px))' }}
+      >
         <button 
-          onClick={() => navigate(-1)}
+          type="button"
+          onClick={safeBack}
           className="p-3 bg-bg-elevated text-text-primary rounded-2xl shadow-soft hover:shadow-medium transition-all active:scale-90"
         >
           <ArrowLeft size={24} />

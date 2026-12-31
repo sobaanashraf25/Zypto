@@ -13,7 +13,7 @@ interface AuthContextType {
   isAdmin: boolean;
   isShop: boolean;
   isDelivery: boolean;
-  updateProfile: (data: Partial<UserProfile>) => Promise<void>;
+  updateProfile: (data: Partial<UserProfile>, options?: { showToast?: boolean }) => Promise<void>;
   buySubscription: () => Promise<void>;
   toggleFavorite: (productId: string) => Promise<void>;
   isFavorite: (productId: string) => boolean;
@@ -101,7 +101,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, []);
 
-  const updateProfile = async (data: Partial<UserProfile>) => {
+  const updateProfile = async (data: Partial<UserProfile>, options?: { showToast?: boolean }) => {
     const currentUser = user || auth.currentUser;
     if (!currentUser) {
       throw new Error('No authenticated user session');
@@ -114,10 +114,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // checks (like ProtectedRoute) get the expected role right away.
       setProfile(prev => prev ? { ...prev, ...data } : ({ uid: currentUser.uid, ...data } as UserProfile));
       
-      toast.success('Profile updated');
+      if (options?.showToast) {
+        toast.success('Profile updated', { id: 'profile-toast' });
+      }
     } catch (error) {
       console.error("Profile update error:", error);
-      toast.error('Failed to update profile');
+      toast.error('Failed to update profile', { id: 'profile-toast' });
       throw error;
     }
   };
@@ -154,7 +156,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     
     try {
       await updateProfile({ favorites: newFavorites });
-      toast.success(isFav ? 'Removed from favorites' : 'Added to favorites');
+      toast.success(isFav ? 'Removed from favorites' : 'Added to favorites', { id: 'favorite-toast' });
     } catch (error) {
       // toast.error handled in updateProfile
     }

@@ -1,32 +1,44 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Info, Heart, Shield, ShoppingBag, Instagram } from 'lucide-react';
+import { ArrowLeft, Info, Heart, Shield, Instagram } from 'lucide-react';
 import { motion } from 'motion/react';
+import { useSafeBack } from '../lib/backHandler';
 
 const About: React.FC = () => {
-  const navigate = useNavigate();
+  const safeBack = useSafeBack('/profile');
 
   return (
     <div className="min-h-screen bg-white max-w-md mx-auto pb-20">
-      <div className="bg-white px-4 py-6 flex items-center gap-4 sticky top-0 z-40 border-b border-gray-100">
-        <button onClick={() => navigate(-1)} className="p-2 hover:bg-gray-100 rounded-full transition-colors active:scale-90">
-          <ArrowLeft size={24} />
+      <div
+        className="bg-white px-4 py-4 flex items-center gap-4 sticky top-0 z-40 border-b border-gray-100"
+        style={{ paddingTop: 'calc(1rem + env(safe-area-inset-top, 0px))' }}
+      >
+        <button
+          type="button"
+          onClick={safeBack}
+          aria-label="Go back"
+          className="p-2.5 hover:bg-gray-100 rounded-full transition-colors active:scale-90"
+        >
+          <ArrowLeft size={22} />
         </button>
         <h1 className="text-xl font-black text-gray-900 tracking-tight">About Zypto</h1>
       </div>
 
       <div className="p-6 space-y-8">
-        <motion.div 
+        <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="relative h-48 rounded-[2.5rem] overflow-hidden shadow-2xl"
+          className="relative h-48 rounded-[2.5rem] overflow-hidden shadow-2xl bg-gradient-to-br from-[#0F8C46] via-[#126E3A] to-[#0B4624] flex items-end p-8"
         >
-          <img 
-            src="https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&q=80&w=800" 
-            alt="Zypto Store" 
-            className="w-full h-full object-cover"
+          <div className="absolute -right-8 -top-8 w-40 h-40 rounded-full bg-white/10 blur-xl" />
+          <img
+            src="/zypto-logo.png"
+            alt="Zypto Store"
+            className="absolute right-6 top-6 w-20 h-20 object-contain rounded-2xl bg-white/95 p-2 shadow-lg"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent flex items-end p-8">
+          <div>
+            <p className="text-[11px] font-black uppercase tracking-[0.22em] text-emerald-200 mb-1">
+              Sherghati&apos;s Fastest Store
+            </p>
             <h2 className="text-2xl font-black text-white">Our Mission</h2>
           </div>
         </motion.div>

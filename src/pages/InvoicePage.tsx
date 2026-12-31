@@ -7,6 +7,7 @@ import { Printer, ArrowLeft, Share2 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { formatDate, formatTime } from '../lib/dateUtils';
 import { useAppContext } from '../context/AppContext';
+import { useSafeBack } from '../lib/backHandler';
 import { toast } from 'sonner';
 
 const InvoicePage: React.FC = () => {
@@ -16,6 +17,7 @@ const InvoicePage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
+  const safeBack = useSafeBack('/orders');
 
   useEffect(() => {
     const fetchOrder = async () => {
@@ -137,10 +139,14 @@ const InvoicePage: React.FC = () => {
   const isPaid = !isCancelled && (order.paymentStatus === 'paid' || order.status === 'delivered');
 
   return (
-    <div className="min-h-screen bg-bg-main p-4 md:p-8 print:bg-white print:p-0">
+    <div
+      className="min-h-screen bg-bg-main p-4 md:p-8 print:bg-white print:p-0"
+      style={{ paddingTop: 'calc(1rem + env(safe-area-inset-top, 0px))' }}
+    >
       <div className="max-w-2xl mx-auto mb-5 flex items-center justify-between gap-2 print:hidden">
         <button
-          onClick={() => navigate(-1)}
+          type="button"
+          onClick={safeBack}
           className="inline-flex items-center gap-2 px-4 py-2.5 bg-bg-card border border-border-subtle rounded-xl text-xs font-bold text-text-primary shadow-soft active:scale-95 transition-transform"
         >
           <ArrowLeft size={16} />
@@ -185,7 +191,7 @@ const InvoicePage: React.FC = () => {
               {shopSettings?.shopAddress || 'Sherghati, Bihar 824211'}
             </p>
             <p className="text-xs text-text-muted mt-0.5">
-              {shopSettings?.shopPhone || '+91 9234999121'} • {shopSettings?.contactEmail || 'ashrafsobaan@gmail.com'}
+              {shopSettings?.shopPhone || '+91 9234999121'} • {shopSettings?.contactEmail || 'letszypto@gmail.com'}
             </p>
           </div>
           <div className="sm:text-right">

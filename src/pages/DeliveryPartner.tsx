@@ -16,6 +16,7 @@ import { sendOrderUpdateEmail } from '../services/emailService';
 import { uploadImageToImgbb } from '../services/imgbbService';
 import { getCurrentLocation, watchLocation, clearWatch } from '../lib/location';
 import { claimOrderForPartner } from '../lib/inventory';
+import { useBackHandler } from '../lib/backHandler';
 
 interface Message {
   id: string;
@@ -45,6 +46,9 @@ const DeliveryPartner: React.FC = () => {
   const routingControlRef = useRef<any>(null);
 
   const localSessionIdRef = useRef<string | null>(null);
+
+  useBackHandler(showProfile, () => setShowProfile(false));
+  useBackHandler(Boolean(activeChat), () => setActiveChat(null));
 
   useEffect(() => {
     const savedPartner = localStorage.getItem('delivery_partner');

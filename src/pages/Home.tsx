@@ -7,9 +7,13 @@ import FoodCard from '../components/FoodCard';
 import { cn } from '../lib/utils';
 import { filterItemsByNearbyShops, getNearbyShops } from '../lib/shops';
 import { getCardImageUrl, getZoomImageUrl, normalizeImageUrl } from '../lib/imageQuality';
+import { useBackHandler } from '../lib/backHandler';
 
 const FALLBACK_CAT_IMG =
-  'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=480&q=85';
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" fill="none"><rect width="160" height="160" rx="20" fill="#F3F4F6"/><rect x="42" y="48" width="76" height="64" rx="12" fill="#E5E7EB"/><path d="M56 66C56 54 66 44 80 44C94 44 104 54 104 66" stroke="#9CA3AF" stroke-width="7" stroke-linecap="round"/></svg>'
+  );
 
 const Home: React.FC = () => {
   const navigate = useNavigate();
@@ -18,6 +22,7 @@ const Home: React.FC = () => {
     foodItems: dbFoodItems,
     shops: dbShops,
     banners: dbBanners,
+    orders: dbOrders,
     userLocation,
     language,
     loading,
@@ -27,8 +32,15 @@ const Home: React.FC = () => {
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [selectedSubCategory, setSelectedSubCategory] = useState<string | null>(null);
   const [selectedShopId, setSelectedShopId] = useState<string | null>(null);
+  const [quickFilter, setQuickFilter] = useState<'all' | 'offers' | 'under99' | 'bestsellers'>('all');
   const [activeBannerIdx, setActiveBannerIdx] = useState(0);
   const bannerScrollRef = useRef<HTMLDivElement>(null);
+
+  useBackHandler(Boolean(selectedCategory), () => {
+    setSelectedCategory(null);
+    setSelectedSubCategory(null);
+    return true;
+  });
 
   const nearbyShops = useMemo(
     () => getNearbyShops(dbShops || [], userLocation),
@@ -63,6 +75,42 @@ const Home: React.FC = () => {
       return true;
     });
   }, [nearbyItems, selectedCategory, selectedSubCategory]);
+
+  // Buy Again items extracted from customer's recent orders
+  const buyAgainItems = useMemo(() => {
+    if (!dbOrders?.length || !nearbyItems.length) return [];
+    const seen = new Set<string>();
+    const result: any[] = [];
+    for (const order of dbOrders) {
+      for (const orderedItem of order.items || []) {
+        if (seen.has(orderedItem.id)) continue;
+        const liveItem = nearbyItems.find(
+          (i: any) => i.id === orderedItem.id && i.stock !== 0 && i.available !== false
+        );
+        if (liveItem) {
+          seen.add(orderedItem.id);
+          result.push(liveItem);
+        }
+        if (result.length >= 8) return result;
+      }
+    }
+    return result;
+  }, [dbOrders, nearbyItems]);
+
+  const filteredNearItems = useMemo(() => {
+    const base = nearbyItems.filter((item: any) => item.stock !== 0);
+    if (quickFilter === 'offers') {
+      return base.filter((item: any) => (item.discountPercentage || 0) > 0);
+    }
+    if (quickFilter === 'under99') {
+      return base.filter((item: any) => Number(item.price) <= 99);
+    }
+    if (quickFilter === 'bestsellers') {
+      const best = base.filter((item: any) => item.isBestSeller || item.isFeatured);
+      return best.length > 0 ? best : base;
+    }
+    return base;
+  }, [nearbyItems, quickFilter]);
 
   // Group horizontal Blinkit-style shelves by category (only non-empty categories)
   const categoryShelves = useMemo(() => {
@@ -248,16 +296,20 @@ const Home: React.FC = () => {
                   </button>
                 </div>
                 <div className="grid grid-cols-4 gap-x-2.5 gap-y-4">
-                  {dbCategories.slice(0, 12).map((cat: any) => {
+                  {dbCategories.slice(0, 12).map((cat: any, idx: number) => {
                     const catImg = getCardImageUrl(normalizeImageUrl(cat.image)) || FALLBACK_CAT_IMG;
                     return (
-                      <button
+                      <motion.button
                         key={cat.id}
                         type="button"
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.18, delay: Math.min(idx * 0.025, 0.2) }}
+                        whileTap={{ scale: 0.93 }}
                         onClick={() => openCategory(cat.id)}
-                        className="flex flex-col items-center gap-1.5 group active:scale-95 transition-transform"
+                        className="flex flex-col items-center gap-1.5 group"
                       >
-                        <div className="w-full aspect-square rounded-2xl bg-[#EEF4F8] p-2 overflow-hidden flex items-center justify-center">
+                        <div className="w-full aspect-square rounded-2xl bg-[#EEF4F8] p-2 overflow-hidden flex items-center justify-center shadow-[0_1px_2px_rgba(0,0,0,0.03)] group-hover:shadow-sm transition-shadow">
                           <img
                             src={catImg}
                             alt={cat.name}
@@ -277,7 +329,7 @@ const Home: React.FC = () => {
                         <span className="text-[11px] font-semibold text-[#1F1F1F] text-center leading-tight line-clamp-2 min-h-[2.4em]">
                           {cat.name}
                         </span>
-                      </button>
+                      </motion.button>
                     );
                   })}
                 </div>
@@ -377,7 +429,33 @@ const Home: React.FC = () => {
                 </section>
               ))}
 
-            {/* Complete Product Grid */}
+            {/* Buy Again Shelf for Returning Customers */}
+            {!selectedShopId && buyAgainItems.length > 0 && (
+              <section className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-[16px] font-extrabold text-[#1F1F1F]">
+                    {isHindi ? 'फिर से खरीदें' : 'Buy again'}
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/orders')}
+                    className="text-xs font-bold text-[#0C831F] flex items-center gap-0.5"
+                  >
+                    {isHindi ? 'ऑर्डर देखें' : 'past orders'}
+                    <ChevronRight size={14} strokeWidth={2.5} />
+                  </button>
+                </div>
+                <div className="flex gap-2.5 overflow-x-auto pb-1 hide-scrollbar -mx-4 px-4 items-stretch">
+                  {buyAgainItems.map((item: any) => (
+                    <div key={`buy-again-${item.id}`} className="w-[152px] shrink-0">
+                      <FoodCard item={item} compact />
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* Complete Product Grid with Quick Filter Strip */}
             <section className="space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="text-[16px] font-extrabold text-[#1F1F1F]">
@@ -389,32 +467,77 @@ const Home: React.FC = () => {
                     : 'Available near you'}
                 </h2>
                 <span className="text-[11px] font-semibold text-[#6B7280] tabular-nums">
-                  {nearbyItems.length} {isHindi ? 'आइटम' : 'items'}
+                  {filteredNearItems.length} {isHindi ? 'आइटम' : 'items'}
                 </span>
               </div>
 
-              {nearbyItems.length === 0 ? (
+              {nearbyItems.length > 0 && (
+                <div className="flex items-center gap-1.5 overflow-x-auto hide-scrollbar pb-0.5">
+                  {(
+                    [
+                      { id: 'all', label: isHindi ? 'सभी' : 'All' },
+                      { id: 'bestsellers', label: isHindi ? 'बेस्टसेलर' : 'Top Picks' },
+                      { id: 'offers', label: isHindi ? 'ऑफर्स %' : 'Deals %' },
+                      { id: 'under99', label: isHindi ? '₹99 से कम' : 'Under ₹99' },
+                    ] as const
+                  ).map((tab) => {
+                    const active = quickFilter === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setQuickFilter(tab.id)}
+                        className={cn(
+                          'relative px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-colors',
+                          active ? 'text-white' : 'text-[#4B5563] bg-[#F3F4F6] hover:bg-[#E5E7EB]'
+                        )}
+                      >
+                        {active && (
+                          <motion.span
+                            layoutId="home-quick-filter-bg"
+                            transition={{ type: 'spring', stiffness: 460, damping: 32 }}
+                            className="absolute inset-0 bg-[#131313] rounded-xl -z-0"
+                          />
+                        )}
+                        <span className="relative z-10">{tab.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {filteredNearItems.length === 0 ? (
                 <div className="bg-[#F7F9FB] rounded-2xl p-8 text-center border border-[#EAECEF]">
                   <Store size={28} className="text-[#9CA3AF] mx-auto mb-2" />
                   <p className="text-sm font-bold text-[#1F1F1F]">
                     {isHindi
                       ? 'अभी पास में कोई सामान उपलब्ध नहीं है'
-                      : 'No items available nearby right now'}
+                      : 'No items match this filter right now'}
                   </p>
-                  {selectedShopId && (
+                  {(selectedShopId || quickFilter !== 'all') && (
                     <button
                       type="button"
-                      onClick={() => setSelectedShopId(null)}
+                      onClick={() => {
+                        setSelectedShopId(null);
+                        setQuickFilter('all');
+                      }}
                       className="mt-3 px-4 py-2 bg-[#0C831F] text-white rounded-xl text-xs font-bold"
                     >
-                      {isHindi ? 'सभी दुकानें देखें' : 'Show all shops'}
+                      {isHindi ? 'सभी आइटम देखें' : 'Show all items'}
                     </button>
                   )}
                 </div>
               ) : (
                 <div className="grid grid-cols-2 gap-2.5 items-stretch">
-                  {nearbyItems.map((item: any) => (
-                    <FoodCard key={item.id} item={item} />
+                  {filteredNearItems.map((item: any, idx: number) => (
+                    <motion.div
+                      key={item.id}
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.18, delay: Math.min(idx * 0.015, 0.15) }}
+                    >
+                      <FoodCard item={item} />
+                    </motion.div>
                   ))}
                 </div>
               )}

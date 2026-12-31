@@ -8,6 +8,7 @@ import { useAppContext } from '../context/AppContext';
 import { toast } from 'sonner';
 import { Review } from '../types';
 import { formatDate, safeGetDate } from '../lib/dateUtils';
+import { useBackHandler, useSafeBack } from '../lib/backHandler';
 
 const Reviews: React.FC = () => {
   const { user } = useAppContext();
@@ -16,6 +17,9 @@ const Reviews: React.FC = () => {
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [itemToDelete, setItemToDelete] = useState<string | null>(null);
   const navigate = useNavigate();
+  const safeBack = useSafeBack('/profile');
+
+  useBackHandler(isDeleteModalOpen, () => setIsDeleteModalOpen(false));
 
   useEffect(() => {
     if (!user) return;
@@ -43,8 +47,11 @@ const Reviews: React.FC = () => {
 
   return (
     <div className="bg-gray-50 min-h-screen pb-40 max-w-md mx-auto">
-      <div className="sticky top-0 z-50 bg-white px-4 py-4 flex items-center gap-3 border-b border-gray-100 shadow-sm">
-        <button onClick={() => navigate(-1)} className="p-1 active:scale-90 transition-transform">
+      <div
+        className="sticky top-0 z-50 bg-white px-4 py-4 flex items-center gap-3 border-b border-gray-100 shadow-sm"
+        style={{ paddingTop: 'calc(1rem + env(safe-area-inset-top, 0px))' }}
+      >
+        <button type="button" onClick={safeBack} className="p-2 -ml-1 active:scale-90 transition-transform">
           <ArrowLeft size={24} className="text-gray-800" />
         </button>
         <h1 className="text-lg font-black text-gray-900">Your Reviews</h1>
@@ -84,7 +91,9 @@ const Reviews: React.FC = () => {
                     <Trash2 size={16} />
                   </button>
                 </div>
-                <h4 className="text-sm font-black text-gray-900 mb-1">{review.dishName}</h4>
+                <h4 className="text-sm font-black text-gray-900 mb-1">
+                  {review.itemName || (review as any).dishName || 'Ordered Item'}
+                </h4>
                 <p className="text-xs text-gray-500 leading-relaxed italic">"{review.comment}"</p>
                 <div className="mt-3 pt-3 border-t border-gray-50 flex justify-between items-center">
                   <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">

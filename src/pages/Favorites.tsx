@@ -4,18 +4,24 @@ import { ArrowLeft, Heart, ShoppingBag } from 'lucide-react';
 import { useAppContext } from '../context/AppContext';
 import FoodCard from '../components/FoodCard';
 import { motion } from 'motion/react';
+import { useSafeBack } from '../lib/backHandler';
 
 const Favorites = () => {
   const { foodItems, profile } = useAppContext();
   const navigate = useNavigate();
+  const safeBack = useSafeBack('/');
 
   const favoriteItems = foodItems.filter(item => profile?.favorites?.includes(item.id));
 
   return (
     <div className="bg-bg-main min-h-screen pb-40 max-w-md mx-auto transition-colors duration-300">
-      <div className="sticky top-0 z-50 bg-bg-glass backdrop-blur-xl border-b border-border-subtle px-4 py-6 flex items-center gap-4">
+      <div
+        className="sticky top-0 z-50 bg-bg-glass backdrop-blur-xl border-b border-border-subtle px-4 py-6 flex items-center gap-4"
+        style={{ paddingTop: 'calc(1.5rem + env(safe-area-inset-top, 0px))' }}
+      >
         <button 
-          onClick={() => navigate(-1)} 
+          type="button"
+          onClick={safeBack} 
           className="p-3 bg-bg-elevated text-text-primary rounded-2xl shadow-soft hover:shadow-medium transition-all active:scale-90"
         >
           <ArrowLeft size={24} />

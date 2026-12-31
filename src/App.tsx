@@ -1,11 +1,12 @@
 import React, { Suspense, lazy } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import { Toaster } from 'sonner';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Toaster, toast } from 'sonner';
 import { useAppContext } from './context/AppContext';
 import { playSound } from './lib/audio';
 import { motion, AnimatePresence } from 'motion/react';
 import { db, auth } from './firebase';
 import { collection, onSnapshot, query, where, doc, updateDoc } from 'firebase/firestore';
+import { consumeBackHandler } from './lib/backHandler';
 import ErrorBoundary from './components/ErrorBoundary';
 import ScrollToTop from './components/ScrollToTop';
 import Layout from './components/Layout';
@@ -69,6 +70,75 @@ const ProtectedRoute = ({ children, role }: { children: React.ReactNode; role?: 
   return <>{children}</>;
 };
 
+const NativeBackButtonHandler: React.FC = () => {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { language } = useAppContext();
+  const lastBackPressRef = React.useRef<number>(0);
+
+  const locationRef = React.useRef(location.pathname);
+  locationRef.current = location.pathname;
+  const languageRef = React.useRef(language);
+  languageRef.current = language;
+
+  React.useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+
+    const rootRoute =
+      APP_MODE === 'delivery'
+        ? '/delivery-dashboard'
+        : APP_MODE === 'shop'
+          ? '/shop-dashboard'
+          : '/';
+
+    const altRootRoutes = new Set<string>([
+      rootRoute,
+      ...(APP_MODE === 'delivery' ? ['/delivery-login'] : []),
+      ...(APP_MODE === 'shop' ? ['/login'] : []),
+    ]);
+
+    const listenerPromise = CapApp.addListener('backButton', () => {
+      // 1. Always close open modals, lightboxes, drawers, or category views first
+      if (consumeBackHandler()) {
+        return;
+      }
+
+      const currentPath = locationRef.current;
+
+      // 2. If not on the home/root route, navigate back inside the app (never close app!)
+      if (!altRootRoutes.has(currentPath)) {
+        const historyIdx = window.history.state?.idx;
+        if (typeof historyIdx === 'number' && historyIdx > 0) {
+          navigate(-1);
+        } else {
+          navigate(rootRoute, { replace: true });
+        }
+        return;
+      }
+
+      // 3. On root screen: require a second back tap within 2.2s before exiting
+      const now = Date.now();
+      if (now - lastBackPressRef.current < 2200) {
+        CapApp.exitApp();
+      } else {
+        lastBackPressRef.current = now;
+        toast.info(
+          languageRef.current === 'hindi'
+            ? 'ऐप बंद करने के लिए फिर से बैक दबाएं'
+            : 'Press back again to exit Zypto',
+          { duration: 2000 }
+        );
+      }
+    });
+
+    return () => {
+      listenerPromise.then((handle) => handle.remove()).catch(() => {});
+    };
+  }, [navigate]);
+
+  return null;
+};
+
 const AppContent = () => {
   const { loading, shopSettings, profile } = useAppContext();
   const adminAllowed = isAdminPanelAllowed();
@@ -77,20 +147,6 @@ const AppContent = () => {
   const userAllowed = isUserStorefrontAllowed();
   const isDeliveryOnly = APP_MODE === 'delivery';
   const isShopOnly = APP_MODE === 'shop';
-
-  React.useEffect(() => {
-    if (!Capacitor.isNativePlatform()) return;
-    const listenerPromise = CapApp.addListener('backButton', ({ canGoBack }) => {
-      if (!canGoBack) {
-        CapApp.exitApp();
-      } else {
-        window.history.back();
-      }
-    });
-    return () => {
-      listenerPromise.then((handle) => handle.remove()).catch(() => {});
-    };
-  }, []);
 
   React.useEffect(() => {
     if (Capacitor.isNativePlatform()) {
@@ -191,6 +247,7 @@ const AppContent = () => {
   return (
     <Router>
       <div>
+        <NativeBackButtonHandler />
         <ScrollToTop />
         <Suspense fallback={<PageLoader />}>
           <Routes>
@@ -342,7 +399,18 @@ const AppContent = () => {
           </Routes>
         </Suspense>
         <OfflineIndicator />
-        <Toaster position="top-center" richColors theme="light" />
+        <Toaster
+          position="bottom-center"
+          visibleToasts={1}
+          duration={1600}
+          expand={false}
+          richColors
+          theme="light"
+          offset={88}
+          toastOptions={{
+            className: '!rounded-2xl !shadow-lg !text-xs !font-bold !py-2.5 !px-4',
+          }}
+        />
       </div>
     </Router>
   );
@@ -350,32 +418,9 @@ const AppContent = () => {
 
 export default function App() {
   const { loading } = useAppContext();
-  const [mapsQuotaExceeded, setMapsQuotaExceeded] = React.useState(false);
-
-  React.useEffect(() => {
-    const handleQuota = () => setMapsQuotaExceeded(true);
-    window.addEventListener('gmp-quota-exceeded', handleQuota);
-    return () => window.removeEventListener('gmp-quota-exceeded', handleQuota);
-  }, []);
 
   return (
     <div className="relative min-h-screen bg-bg-main transition-colors duration-300 overflow-x-clip">
-      {mapsQuotaExceeded && (
-        <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
-          <span>
-            Google Maps Platform quota reached. If you are the app owner, visit{' '}
-            <a
-              href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline font-semibold text-amber-950 hover:text-amber-800"
-            >
-              maps developer site
-            </a>{' '}
-            for instructions to update your account.
-          </span>
-        </div>
-      )}
       <UserAppUpdates />
       {!loading ? (
         <motion.div

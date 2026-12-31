@@ -2,9 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { collection, query, orderBy, onSnapshot, where } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useAppContext } from '../context/AppContext';
-import { Bell, Tag, Info, ChevronRight, Clock, Trash2, ShoppingBag } from 'lucide-react';
+import { Bell, Tag, Info, ArrowLeft, Clock, ShoppingBag } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
+import { useSafeBack } from '../lib/backHandler';
 
 interface Notification {
   id: string;
@@ -21,6 +23,7 @@ const Notifications: React.FC = () => {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
+  const safeBack = useSafeBack('/profile');
 
   useEffect(() => {
     if (!user) return;
@@ -49,9 +52,22 @@ const Notifications: React.FC = () => {
 
   return (
     <div className="bg-gray-50 min-h-screen pb-40 max-w-md mx-auto">
-      <div className="bg-white px-6 py-8 border-b border-gray-100 sticky top-0 z-20 shadow-sm">
-        <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-black text-gray-900 tracking-tight">Notifications</h1>
+      <div
+        className="bg-white px-4 py-5 border-b border-gray-100 sticky top-0 z-20 shadow-sm"
+        style={{ paddingTop: 'calc(1.25rem + env(safe-area-inset-top, 0px))' }}
+      >
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={safeBack}
+              aria-label="Go back"
+              className="p-2 hover:bg-gray-100 rounded-full active:scale-90 transition-transform"
+            >
+              <ArrowLeft size={22} className="text-gray-800" />
+            </button>
+            <h1 className="text-xl font-black text-gray-900 tracking-tight">Notifications</h1>
+          </div>
           <div className="bg-primary/10 px-3 py-1 rounded-full">
             <span className="text-[10px] font-black text-primary uppercase tracking-widest">
               {notifications.length} Total
@@ -83,7 +99,11 @@ const Notifications: React.FC = () => {
                 transition={{ delay: idx * 0.05 }}
                 className="bg-white rounded-2xl p-5 shadow-sm border border-gray-100 relative overflow-hidden group active:scale-[0.98] transition-all"
                 onClick={() => {
-                  if (notif.type === 'coupon') navigate('/search');
+                  if (notif.couponCode && navigator.clipboard) {
+                    navigator.clipboard.writeText(notif.couponCode).catch(() => {});
+                    toast.success(`Coupon ${notif.couponCode} copied!`);
+                  }
+                  if (notif.type === 'coupon') navigate('/cart');
                 }}
               >
                 {notif.type === 'coupon' && (

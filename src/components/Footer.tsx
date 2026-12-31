@@ -8,7 +8,7 @@ const Footer: React.FC = () => {
 
   const address = shopSettings?.shopAddress || 'Main Road, Sherghati, Bihar 824211';
   const phone = shopSettings?.shopPhone || '+91 9234999121';
-  const email = shopSettings?.contactEmail || 'ashrafsobaan@gmail.com';
+  const email = shopSettings?.contactEmail || 'letszypto@gmail.com';
 
   return (
     <footer className="bg-neutral-900 text-white pt-14 pb-28 px-8 rounded-t-[2.5rem] shadow-2xl relative z-10 border-t border-white/5">

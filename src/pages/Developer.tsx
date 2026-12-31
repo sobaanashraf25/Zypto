@@ -3,17 +3,23 @@ import { motion } from 'motion/react';
 import { ArrowLeft, Instagram, Mail, Star, ExternalLink, Code2, Phone } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useProduct } from '../context/ProductContext';
+import { useSafeBack } from '../lib/backHandler';
 
 const Developer: React.FC = () => {
   const navigate = useNavigate();
+  const safeBack = useSafeBack('/profile');
   const { shopSettings } = useProduct();
-  const contactEmail = shopSettings?.contactEmail || 'ashrafsobaan@gmail.com';
+  const contactEmail = shopSettings?.contactEmail || 'letszypto@gmail.com';
 
   return (
     <div className="min-h-screen bg-bg-main text-text-primary pb-24 max-w-md mx-auto">
-      <div className="flex items-center gap-3 sticky top-0 bg-bg-glass backdrop-blur-xl border-b border-border-subtle z-10 px-4 py-4">
+      <div
+        className="flex items-center gap-3 sticky top-0 bg-bg-glass backdrop-blur-xl border-b border-border-subtle z-10 px-4 py-4"
+        style={{ paddingTop: 'calc(1rem + env(safe-area-inset-top, 0px))' }}
+      >
         <button
-          onClick={() => navigate(-1)}
+          type="button"
+          onClick={safeBack}
           className="p-2.5 bg-bg-card border border-border-subtle rounded-xl shadow-soft active:scale-95 transition-transform"
           aria-label="Go back"
         >

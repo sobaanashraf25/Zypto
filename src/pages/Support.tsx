@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ChevronLeft, Phone, MessageSquare, HelpCircle, ArrowRight, X, User, Bot, ShoppingBag } from 'lucide-react';
 import { useAppContext } from '../context/AppContext';
 import { motion, AnimatePresence } from 'motion/react';
+import { useSafeBack } from '../lib/backHandler';
 
 interface ChatMessage {
   id: string;
@@ -13,6 +14,7 @@ interface ChatMessage {
 
 const Support: React.FC = () => {
   const navigate = useNavigate();
+  const safeBack = useSafeBack('/profile');
   const { shopSettings } = useAppContext();
   
   const [messages, setMessages] = useState<ChatMessage[]>([
@@ -80,23 +82,30 @@ const Support: React.FC = () => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
+  const supportPhone = shopSettings?.supportPhone || shopSettings?.shopPhone || '9234999121';
+  const supportEmail = shopSettings?.contactEmail || shopSettings?.adminEmail || 'letszypto@gmail.com';
+
   const handleActionClick = (action: string) => {
     if (action === 'track_order') {
       navigate('/orders');
-    } else if (action === 'call_support' && shopSettings?.supportPhone) {
-      window.location.href = `tel:${shopSettings.supportPhone}`;
+    } else if (action === 'call_support') {
+      window.location.href = `tel:${supportPhone}`;
     } else if (action === 'email_support') {
-      window.location.href = `mailto:${shopSettings?.shopPhone || 'supportzypto@gmail.com'}`;
+      window.location.href = `mailto:${supportEmail}`;
     }
   };
 
   return (
     <div className="min-h-screen bg-bg-main flex flex-col pt-safe pb-24">
       {/* Header */}
-      <div className="px-6 py-4 flex items-center gap-4 bg-bg-card shadow-sm sticky top-0 z-10 border-b border-border-subtle">
+      <div
+        className="px-6 py-4 flex items-center gap-4 bg-bg-card shadow-sm sticky top-0 z-10 border-b border-border-subtle"
+        style={{ paddingTop: 'calc(1rem + env(safe-area-inset-top, 0px))' }}
+      >
         <motion.button 
+          type="button"
           whileTap={{ scale: 0.9 }}
-          onClick={() => navigate(-1)} 
+          onClick={safeBack} 
           className="p-3 bg-bg-sub rounded-2xl text-text-muted hover:text-primary transition-colors"
         >
           <ChevronLeft size={20} />
@@ -166,18 +175,18 @@ const Support: React.FC = () => {
             </div>
             
             <div className="mt-4 pt-4 border-t border-border-subtle flex items-center justify-between gap-4">
-              <button 
-                onClick={() => shopSettings?.supportPhone ? window.location.href=`tel:${shopSettings.supportPhone}` : null}
+              <a 
+                href={`tel:${supportPhone}`}
                 className="flex-1 flex items-center justify-center gap-2 bg-primary/10 text-primary py-3 rounded-xl font-black text-[10px] uppercase tracking-widest"
               >
                 <Phone size={14} /> Call Us
-              </button>
-              <button 
-                onClick={() => window.location.href=`mailto:${shopSettings?.shopPhone || 'supportzypto@gmail.com'}`}
+              </a>
+              <a 
+                href={`mailto:${supportEmail}`}
                 className="flex-1 flex items-center justify-center gap-2 bg-bg-sub text-text-primary py-3 rounded-xl font-black text-[10px] uppercase tracking-widest"
               >
                 <MessageSquare size={14} /> Email Us
-              </button>
+              </a>
             </div>
           </div>
         </motion.div>

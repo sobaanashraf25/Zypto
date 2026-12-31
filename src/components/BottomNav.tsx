@@ -1,6 +1,7 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
 import { Home, Search, ShoppingBag, ClipboardList } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
 import { useAppContext } from '../context/AppContext';
 import { cn } from '../lib/utils';
 
@@ -27,26 +28,44 @@ const BottomNav: React.FC = () => {
           to={item.path}
           className={({ isActive }) =>
             cn(
-              'flex flex-col items-center justify-center gap-1 min-w-[60px] py-1 transition-colors relative',
+              'flex flex-col items-center justify-center gap-1 min-w-[64px] min-h-[44px] py-1 transition-colors relative',
               isActive ? 'text-text-primary' : 'text-text-muted hover:text-text-secondary'
             )
           }
         >
           {({ isActive }) => (
             <>
-              <div className="relative">
+              <motion.div
+                whileTap={{ scale: 0.86 }}
+                animate={{ scale: isActive ? 1.06 : 1 }}
+                transition={{ type: 'spring', stiffness: 520, damping: 28 }}
+                className="relative"
+              >
                 <item.icon size={20} strokeWidth={isActive ? 2.4 : 1.8} />
-                {item.badge !== undefined && item.badge > 0 && (
-                  <span className="absolute -top-1.5 -right-2.5 bg-accent text-white text-[10px] font-black rounded-full min-w-[16px] h-4 px-1 flex items-center justify-center border border-white">
-                    {item.badge}
-                  </span>
-                )}
-              </div>
+                <AnimatePresence>
+                  {item.badge !== undefined && item.badge > 0 && (
+                    <motion.span
+                      key={item.badge}
+                      initial={{ scale: 0.55, opacity: 0 }}
+                      animate={{ scale: 1, opacity: 1 }}
+                      exit={{ scale: 0.55, opacity: 0 }}
+                      transition={{ type: 'spring', stiffness: 560, damping: 22 }}
+                      className="absolute -top-1.5 -right-2.5 bg-accent text-white text-[10px] font-black rounded-full min-w-[16px] h-4 px-1 flex items-center justify-center border border-white tabular-nums"
+                    >
+                      {item.badge}
+                    </motion.span>
+                  )}
+                </AnimatePresence>
+              </motion.div>
               <span className={cn('text-[10px] leading-none', isActive ? 'font-bold' : 'font-medium')}>
                 {item.label}
               </span>
               {isActive && (
-                <span className="w-4 h-0.5 bg-accent rounded-full mt-0.5" />
+                <motion.span
+                  layoutId="bottom-nav-active-pill"
+                  transition={{ type: 'spring', stiffness: 480, damping: 34 }}
+                  className="w-5 h-0.5 bg-accent rounded-full mt-0.5"
+                />
               )}
             </>
           )}

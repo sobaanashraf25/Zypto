@@ -1,15 +1,20 @@
 import React from 'react';
 import { ArrowLeft } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useSafeBack } from '../lib/backHandler';
 
 const Terms = () => {
-  const navigate = useNavigate();
+  const safeBack = useSafeBack('/profile');
 
   return (
     <div className="bg-bg-main min-h-screen">
-      <div className="sticky top-0 z-50 bg-bg-glass backdrop-blur-3xl border-b border-border-glass py-6 px-6 shadow-soft flex items-center gap-4">
-        <button 
-          onClick={() => navigate(-1)} 
+      <div
+        className="sticky top-0 z-50 bg-bg-glass backdrop-blur-3xl border-b border-border-glass py-4 px-5 shadow-soft flex items-center gap-4"
+        style={{ paddingTop: 'calc(1rem + env(safe-area-inset-top, 0px))' }}
+      >
+        <button
+          type="button"
+          onClick={safeBack}
+          aria-label="Go back"
           className="bg-bg-card p-3 rounded-2xl shadow-soft border border-border-subtle active:scale-95 transition-all text-text-primary"
         >
           <ArrowLeft size={20} />

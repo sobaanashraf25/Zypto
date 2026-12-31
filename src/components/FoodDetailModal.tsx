@@ -12,9 +12,13 @@ import {
   Minus,
   Plus,
   RotateCcw,
+  Share2,
+  ShieldCheck,
+  ShoppingBag,
   Star,
   Store,
   X,
+  Zap,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -24,17 +28,23 @@ import { FoodItem, FoodVariant } from '../types';
 import { useAppContext } from '../context/AppContext';
 import { cn } from '../lib/utils';
 import { getItemShopLabel } from '../lib/shops';
-import { getCardImageUrl, getZoomImageUrl } from '../lib/imageQuality';
+import { getCardImageUrl, getZoomImageUrl, normalizeImageUrl } from '../lib/imageQuality';
 import { LocationPickerModal } from './maps/LocationPickerModal';
+import { useBackHandler } from '../lib/backHandler';
+import { formatDate } from '../lib/dateUtils';
 
 interface FoodDetailModalProps {
   item: FoodItem | null;
   isOpen: boolean;
   onClose: () => void;
+  initialVariantId?: string;
 }
 
 const FALLBACK_IMG =
-  'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=1600&q=90';
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" fill="none"><rect width="240" height="240" rx="24" fill="#F4F5F7"/><rect x="64" y="72" width="112" height="96" rx="16" fill="#E5E7EB"/><path d="M84 96C84 78 100 64 120 64C140 64 156 78 156 96" stroke="#9CA3AF" stroke-width="10" stroke-linecap="round"/><circle cx="102" cy="114" r="6" fill="#9CA3AF"/><circle cx="138" cy="114" r="6" fill="#9CA3AF"/></svg>'
+  );
 
 interface LightboxProps {
   images: string[];
@@ -93,6 +103,11 @@ const ImageZoomLightbox: React.FC<LightboxProps> = ({
     },
     [images.length, resetZoom]
   );
+
+  useBackHandler(true, () => {
+    onClose(idx);
+    return true;
+  });
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -210,10 +225,10 @@ const ImageZoomLightbox: React.FC<LightboxProps> = ({
 
   return createPortal(
     <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.16 }}
+      initial={{ opacity: 0, scale: 0.98 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.98 }}
+      transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
       className="fixed inset-0 z-[900] bg-white flex flex-col select-none"
       style={{
         paddingTop: 'env(safe-area-inset-top, 0px)',
@@ -231,7 +246,7 @@ const ImageZoomLightbox: React.FC<LightboxProps> = ({
           type="button"
           onClick={() => onClose(idx)}
           aria-label="Close zoom viewer"
-          className="w-9 h-9 rounded-full bg-gray-100 flex items-center justify-center text-gray-800 active:scale-90 transition-transform shrink-0"
+          className="min-w-[44px] min-h-[44px] rounded-full bg-gray-100 flex items-center justify-center text-gray-800 active:scale-90 transition-transform shrink-0"
         >
           <X size={18} />
         </button>
@@ -269,7 +284,7 @@ const ImageZoomLightbox: React.FC<LightboxProps> = ({
           className="max-w-full max-h-full w-full h-full object-contain p-4 will-change-transform"
           style={{
             transform: `translate3d(${offset.x}px, ${offset.y}px, 0) scale(${scale})`,
-            transition: dragStartRef.current || pinchStartRef.current ? 'none' : 'transform 0.2s ease-out',
+            transition: dragStartRef.current || pinchStartRef.current ? 'none' : 'transform 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
           }}
         />
 
@@ -279,7 +294,7 @@ const ImageZoomLightbox: React.FC<LightboxProps> = ({
               type="button"
               onClick={() => goTo(idx - 1)}
               aria-label="Previous image"
-              className="hidden sm:flex absolute left-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/95 border border-gray-200 shadow-sm items-center justify-center text-gray-800 active:scale-95"
+              className="hidden sm:flex absolute left-4 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-white/95 border border-gray-200 shadow-sm items-center justify-center text-gray-800 active:scale-95"
             >
               <ChevronLeft size={20} />
             </button>
@@ -287,7 +302,7 @@ const ImageZoomLightbox: React.FC<LightboxProps> = ({
               type="button"
               onClick={() => goTo(idx + 1)}
               aria-label="Next image"
-              className="hidden sm:flex absolute right-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/95 border border-gray-200 shadow-sm items-center justify-center text-gray-800 active:scale-95"
+              className="hidden sm:flex absolute right-4 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-white/95 border border-gray-200 shadow-sm items-center justify-center text-gray-800 active:scale-95"
             >
               <ChevronRight size={20} />
             </button>
@@ -302,7 +317,7 @@ const ImageZoomLightbox: React.FC<LightboxProps> = ({
             onClick={() => applyScale(scale - 0.5)}
             disabled={scale <= 1}
             aria-label="Zoom out"
-            className="w-8 h-8 rounded-full flex items-center justify-center text-gray-800 disabled:opacity-35 active:bg-white transition-colors"
+            className="w-9 h-9 rounded-full flex items-center justify-center text-gray-800 disabled:opacity-35 active:bg-white transition-colors"
           >
             <ZoomOut size={16} />
           </button>
@@ -314,7 +329,7 @@ const ImageZoomLightbox: React.FC<LightboxProps> = ({
             onClick={() => applyScale(scale + 0.5)}
             disabled={scale >= 4}
             aria-label="Zoom in"
-            className="w-8 h-8 rounded-full flex items-center justify-center text-gray-800 disabled:opacity-35 active:bg-white transition-colors"
+            className="w-9 h-9 rounded-full flex items-center justify-center text-gray-800 disabled:opacity-35 active:bg-white transition-colors"
           >
             <ZoomIn size={16} />
           </button>
@@ -323,7 +338,7 @@ const ImageZoomLightbox: React.FC<LightboxProps> = ({
               type="button"
               onClick={resetZoom}
               aria-label="Reset zoom"
-              className="w-8 h-8 rounded-full flex items-center justify-center text-gray-600 border-l border-gray-200 active:bg-white transition-colors"
+              className="w-9 h-9 rounded-full flex items-center justify-center text-gray-600 border-l border-gray-200 active:bg-white transition-colors"
             >
               <RotateCcw size={14} />
             </button>
@@ -342,7 +357,7 @@ const ImageZoomLightbox: React.FC<LightboxProps> = ({
                 }}
                 className={cn(
                   'w-12 h-12 rounded-xl overflow-hidden border-2 p-1 bg-white shrink-0 transition-all',
-                  idx === i ? 'border-[#0C831F] shadow-sm' : 'border-gray-200 opacity-60'
+                  idx === i ? 'border-[#FF5200] shadow-sm' : 'border-gray-200 opacity-60'
                 )}
               >
                 <img
@@ -371,8 +386,8 @@ interface MiniProductCardProps {
   onUpdateQty: (cartItemId: string, delta: number) => void;
 }
 
-/** Blinkit 3-column recommendation card matching user reference screenshots */
-const BlinkitMiniCard: React.FC<MiniProductCardProps> = ({
+/** Instamart-styled 3-column recommendation shelf card with rolling qty stepper */
+const InstamartMiniCard: React.FC<MiniProductCardProps> = ({
   product,
   etaLabel,
   isHindi,
@@ -382,6 +397,7 @@ const BlinkitMiniCard: React.FC<MiniProductCardProps> = ({
   onUpdateQty,
 }) => {
   const [rawFallback, setRawFallback] = useState(false);
+  const [qtyDir, setQtyDir] = useState(1);
   const defaultVariant = product.variants?.[0];
   const optionCount = product.variants?.length || 0;
   const cartMatches = (cart || []).filter((c: any) => c.id === product.id);
@@ -407,8 +423,12 @@ const BlinkitMiniCard: React.FC<MiniProductCardProps> = ({
   const imgSrc = rawFallback ? rawImg : getCardImageUrl(rawImg) || rawImg;
 
   return (
-    <div onClick={() => onSelect(product)} className="flex flex-col cursor-pointer group min-w-0">
-      <div className="relative aspect-square rounded-xl overflow-hidden bg-[#F7F7F5] border border-gray-100">
+    <motion.div
+      whileTap={{ scale: 0.97 }}
+      onClick={() => onSelect(product)}
+      className="flex flex-col cursor-pointer group min-w-0"
+    >
+      <div className="relative aspect-square rounded-[18px] overflow-hidden bg-[#F7F7FA] border border-[#EBECEF]">
         <img
           src={imgSrc}
           alt={product.name}
@@ -422,81 +442,112 @@ const BlinkitMiniCard: React.FC<MiniProductCardProps> = ({
               e.currentTarget.src = FALLBACK_IMG;
             }
           }}
-          className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-105"
+          className="w-full h-full object-contain p-2 transition-transform duration-200 group-hover:scale-105"
         />
+
+        {discountPct > 0 && (
+          <span className="absolute top-1.5 left-1.5 bg-[#FF5200] text-white text-[8.5px] font-extrabold px-1.5 py-0.5 rounded-md shadow-sm tracking-wide">
+            {discountPct}% OFF
+          </span>
+        )}
 
         <div
           className="absolute bottom-1.5 right-1.5 z-10"
           onClick={(e) => e.stopPropagation()}
         >
-          {totalQty > 0 ? (
-            <div className="flex items-center bg-[#0C831F] text-white rounded-lg h-7 shadow-sm overflow-hidden">
-              <button
-                type="button"
-                onClick={() => onUpdateQty(primaryCartId, -1)}
-                aria-label="Remove one"
-                className="w-6 h-full flex items-center justify-center active:bg-black/15"
+          <AnimatePresence mode="wait" initial={false}>
+            {totalQty > 0 ? (
+              <motion.div
+                key="mini-stepper"
+                initial={{ scale: 0.85, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.85, opacity: 0 }}
+                transition={{ type: 'spring', stiffness: 520, damping: 28 }}
+                className="flex items-center bg-[#1BA672] text-white rounded-xl h-8 shadow-md shadow-[#1BA672]/25 overflow-hidden"
               >
-                <Minus size={11} strokeWidth={3} />
-              </button>
-              <span className="min-w-[16px] text-center text-[11px] font-bold tabular-nums">
-                {totalQty}
-              </span>
-              <button
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQtyDir(-1);
+                    onUpdateQty(primaryCartId, -1);
+                  }}
+                  aria-label="Remove one"
+                  className="w-7 h-full flex items-center justify-center active:bg-black/15"
+                >
+                  <Minus size={11} strokeWidth={3} />
+                </button>
+                <motion.span
+                  key={totalQty}
+                  initial={{ y: qtyDir > 0 ? 8 : -8, opacity: 0 }}
+                  animate={{ y: 0, opacity: 1 }}
+                  transition={{ duration: 0.14 }}
+                  className="min-w-[16px] text-center text-[11px] font-extrabold tabular-nums"
+                >
+                  {totalQty}
+                </motion.span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQtyDir(1);
+                    onUpdateQty(primaryCartId, 1);
+                  }}
+                  aria-label="Add one"
+                  className="w-7 h-full flex items-center justify-center active:bg-black/15"
+                >
+                  <Plus size={11} strokeWidth={3} />
+                </button>
+              </motion.div>
+            ) : (
+              <motion.button
+                key="mini-add"
                 type="button"
-                onClick={() => onUpdateQty(primaryCartId, 1)}
-                aria-label="Add one"
-                className="w-6 h-full flex items-center justify-center active:bg-black/15"
+                initial={{ scale: 0.9, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.9, opacity: 0 }}
+                whileTap={{ scale: 0.92 }}
+                transition={{ type: 'spring', stiffness: 520, damping: 28 }}
+                onClick={() => {
+                  setQtyDir(1);
+                  onAdd(product, defaultVariant);
+                }}
+                className={cn(
+                  'bg-white text-[#1BA672] border border-[#D4E7DE] rounded-xl shadow-sm flex flex-col items-center justify-center px-2.5 leading-tight',
+                  optionCount > 1 ? 'py-1 min-w-[58px]' : 'h-8 min-w-[54px]'
+                )}
               >
-                <Plus size={11} strokeWidth={3} />
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => onAdd(product, defaultVariant)}
-              className={cn(
-                'bg-white text-[#0C831F] border border-[#0C831F] rounded-lg shadow-sm flex flex-col items-center justify-center active:scale-95 transition-transform px-2.5 leading-tight',
-                optionCount > 1 ? 'py-0.5 min-w-[58px]' : 'h-7 min-w-[54px]'
-              )}
-            >
-              <span className="text-[11px] font-extrabold tracking-wide">
-                {isHindi ? 'जोड़ें' : 'ADD'}
-              </span>
-              {optionCount > 1 && (
-                <span className="text-[8px] font-medium text-gray-500 -mt-0.5 whitespace-nowrap">
-                  {optionCount} {isHindi ? 'ऑप्शन' : 'options'}
+                <span className="text-[11px] font-black tracking-wide">
+                  {isHindi ? 'जोड़ें' : 'ADD'}
                 </span>
-              )}
-            </button>
-          )}
+                {optionCount > 1 && (
+                  <span className="text-[8px] font-medium text-gray-500 -mt-0.5 whitespace-nowrap">
+                    {optionCount} {isHindi ? 'ऑप्शन' : 'options'}
+                  </span>
+                )}
+              </motion.button>
+            )}
+          </AnimatePresence>
         </div>
       </div>
 
       <div className="mt-2 flex flex-col gap-0.5 min-w-0">
-        <span className="self-start text-[10px] font-semibold text-gray-700 bg-gray-100 rounded px-1.5 py-0.5 leading-none">
-          {defaultVariant?.name || product.unit || '1 pc'}
-        </span>
-        <p className="text-[12px] font-semibold text-gray-900 leading-snug line-clamp-2 min-h-[32px] mt-0.5">
-          {product.name}
-        </p>
-        <div className="flex items-center gap-1 text-[9px] font-semibold text-gray-600 uppercase tracking-wide mt-0.5">
-          <Clock size={9} className="text-gray-500 shrink-0" />
+        <div className="flex items-center gap-1 text-[9px] font-semibold text-gray-500 uppercase tracking-wide">
+          <Clock size={9} className="text-[#1BA672] shrink-0" />
           <span className="truncate">{etaLabel}</span>
         </div>
-        {discountPct > 0 && (
-          <span className="text-[10px] font-bold text-[#2563EB] leading-none mt-0.5">
-            {discountPct}% OFF
-          </span>
-        )}
+        <p className="text-[12px] font-bold text-gray-900 leading-snug line-clamp-2 min-h-[32px]">
+          {product.name}
+        </p>
+        <span className="text-[10.5px] font-medium text-gray-500 truncate">
+          {defaultVariant?.name || product.unit || '1 pc'}
+        </span>
         <div className="flex items-baseline gap-1.5 mt-0.5 tabular-nums">
-          <span className="text-[12px] font-bold text-gray-900">₹{price}</span>
+          <span className="text-[12.5px] font-extrabold text-gray-900">₹{price}</span>
           {mrp && mrp > price && (
-            <span className="text-[10px] text-gray-400 line-through">MRP ₹{mrp}</span>
+            <span className="text-[10px] text-gray-400 line-through">₹{mrp}</span>
           )}
         </div>
       </div>
-    </div>
+    </motion.div>
   );
 };
 
@@ -510,7 +561,7 @@ const SeeAllStrip: React.FC<SeeAllStripProps> = ({ items, label, onClick }) => (
   <button
     type="button"
     onClick={onClick}
-    className="w-full mt-3 py-2.5 px-3 bg-[#F3F6F9] hover:bg-[#E9EEF4] rounded-xl flex items-center justify-center gap-2.5 transition-colors active:scale-[0.99]"
+    className="w-full mt-3.5 py-2.5 px-3 bg-[#F6F7FA] hover:bg-[#ECEEF3] rounded-2xl flex items-center justify-center gap-2.5 transition-colors active:scale-[0.99]"
   >
     <div className="flex items-center -space-x-2">
       {items.slice(0, 3).map((it) => (
@@ -528,12 +579,34 @@ const SeeAllStrip: React.FC<SeeAllStripProps> = ({ items, label, onClick }) => (
   </button>
 );
 
-const FoodDetailModal: React.FC<FoodDetailModalProps> = ({ item, isOpen, onClose }) => {
+const galleryVariants = {
+  enter: (direction: number) => ({
+    x: direction >= 0 ? 70 : -70,
+    opacity: 0,
+  }),
+  center: {
+    x: 0,
+    opacity: 1,
+  },
+  exit: (direction: number) => ({
+    x: direction >= 0 ? -70 : 70,
+    opacity: 0,
+  }),
+};
+
+const FoodDetailModal: React.FC<FoodDetailModalProps> = ({
+  item,
+  isOpen,
+  onClose,
+  initialVariantId,
+}) => {
   const navigate = useNavigate();
   const {
     addToCart,
     updateCartItemQuantity,
     cart,
+    totalItems,
+    subtotal,
     reviews,
     foodItems,
     shops,
@@ -553,26 +626,46 @@ const FoodDetailModal: React.FC<FoodDetailModalProps> = ({ item, isOpen, onClose
     item?.variants?.[0]
   );
   const [selectedImageIdx, setSelectedImageIdx] = useState(0);
+  const [slideDirection, setSlideDirection] = useState(1);
   const [isHovered, setIsHovered] = useState(false);
   const [zoomPos, setZoomPos] = useState({ x: 50, y: 50 });
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
-  const [showMoreDetails, setShowMoreDetails] = useState(false);
+  const [showMoreDetails, setShowMoreDetails] = useState(true);
+  const [showReviews, setShowReviews] = useState(false);
+  const [isNoteOpen, setIsNoteOpen] = useState(false);
+  const [orderNote, setOrderNote] = useState('');
   const [isLocationPickerOpen, setIsLocationPickerOpen] = useState(false);
   const [rawMainFallback, setRawMainFallback] = useState<Record<number, boolean>>({});
+  const [isHeaderCompact, setIsHeaderCompact] = useState(false);
+  const [qtyDirection, setQtyDirection] = useState(1);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const swipeStartXRef = useRef<number | null>(null);
+
+  useBackHandler(isOpen && !isLightboxOpen && !isLocationPickerOpen, () => {
+    onClose();
+    return true;
+  });
 
   useEffect(() => {
     if (item && isOpen) {
       setActiveItem(item);
-      setSelectedVariant(item.variants?.[0]);
+      const matched = initialVariantId
+        ? item.variants?.find((v) => v.id === initialVariantId)
+        : undefined;
+      setSelectedVariant(matched || item.variants?.[0]);
       setSelectedImageIdx(0);
+      setSlideDirection(1);
       setIsLightboxOpen(false);
-      setShowMoreDetails(false);
+      setShowMoreDetails(true);
+      setShowReviews(false);
+      setIsNoteOpen(false);
+      setOrderNote('');
       setRawMainFallback({});
+      setIsHovered(false);
+      setIsHeaderCompact(false);
       if (scrollContainerRef.current) scrollContainerRef.current.scrollTop = 0;
     }
-  }, [item, isOpen]);
+  }, [item, isOpen, initialVariantId]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -613,7 +706,9 @@ const FoodDetailModal: React.FC<FoodDetailModalProps> = ({ item, isOpen, onClose
     activeItem.images && activeItem.images.length > 0
       ? activeItem.images
       : [activeItem.image || FALLBACK_IMG]
-  ).filter(Boolean);
+  )
+    .map((src) => normalizeImageUrl(src) || src)
+    .filter(Boolean);
 
   const rawCurrentImage = images[selectedImageIdx] || FALLBACK_IMG;
   const currentHighRes = rawMainFallback[selectedImageIdx]
@@ -640,6 +735,10 @@ const FoodDetailModal: React.FC<FoodDetailModalProps> = ({ item, isOpen, onClose
   const categoryName = (categories || []).find((c: any) => c.id === activeItem.categoryId)?.name;
   const isAvailable =
     activeItem.available !== false && (activeItem.stock === undefined || activeItem.stock > 0);
+  const lowStockCount =
+    activeItem.stock !== undefined && activeItem.stock > 0 && activeItem.stock <= 5
+      ? activeItem.stock
+      : null;
 
   const unitOptions: FoodVariant[] =
     activeItem.variants && activeItem.variants.length > 0
@@ -674,6 +773,7 @@ const FoodDetailModal: React.FC<FoodDetailModalProps> = ({ item, isOpen, onClose
     (mrp && mrp > unitPrice
       ? Math.round(((mrp - unitPrice) / mrp) * 100)
       : activeItem.discountPercentage || 0);
+  const savingsAmount = mrp && mrp > unitPrice ? mrp - unitPrice : 0;
 
   const cartItemId = `${activeItem.id}-${effectiveVariant?.id || 'default'}`;
   const currentQty =
@@ -683,14 +783,45 @@ const FoodDetailModal: React.FC<FoodDetailModalProps> = ({ item, isOpen, onClose
 
   const fav = isFavorite ? isFavorite(activeItem.id) : false;
 
+  const goToImage = (nextIdx: number) => {
+    if (images.length <= 1) return;
+    const wrapped = (nextIdx + images.length) % images.length;
+    setSlideDirection(nextIdx >= selectedImageIdx ? 1 : -1);
+    setSelectedImageIdx(wrapped);
+  };
+
   const handleSwitchProduct = (nextItem: FoodItem) => {
     setActiveItem(nextItem);
     setSelectedVariant(nextItem.variants?.[0]);
     setSelectedImageIdx(0);
-    setShowMoreDetails(false);
+    setSlideDirection(1);
+    setShowMoreDetails(true);
+    setShowReviews(false);
+    setIsNoteOpen(false);
+    setOrderNote('');
     setRawMainFallback({});
+    setIsHeaderCompact(false);
     if (scrollContainerRef.current) {
       scrollContainerRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handleShare = async () => {
+    const shareText = `${activeItem.name} (${effectiveVariant?.name || activeItem.unit || '1 pc'}) at ₹${unitPrice} on Zypto!`;
+    const shareUrl = window.location.origin;
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: activeItem.name,
+          text: shareText,
+          url: shareUrl,
+        });
+        return;
+      }
+      await navigator.clipboard.writeText(`${shareText} ${shareUrl}`);
+      toast.success(isHindi ? 'प्रोडक्ट लिंक कॉपी हो गया' : 'Product link copied!');
+    } catch {
+      // User dismissed share sheet cleanly
     }
   };
 
@@ -705,50 +836,101 @@ const FoodDetailModal: React.FC<FoodDetailModalProps> = ({ item, isOpen, onClose
     }
     const dx = e.changedTouches[0].clientX - swipeStartXRef.current;
     if (Math.abs(dx) > 45) {
-      setSelectedImageIdx((prev) =>
-        dx < 0 ? (prev + 1) % images.length : (prev - 1 + images.length) % images.length
-      );
+      if (dx < 0) {
+        setSlideDirection(1);
+        setSelectedImageIdx((prev) => (prev + 1) % images.length);
+      } else {
+        setSlideDirection(-1);
+        setSelectedImageIdx((prev) => (prev - 1 + images.length) % images.length);
+      }
     }
     swipeStartXRef.current = null;
+  };
+
+  const handleBodyScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const scrollTop = e.currentTarget.scrollTop;
+    const nextCompact = scrollTop > 180;
+    if (nextCompact !== isHeaderCompact) {
+      setIsHeaderCompact(nextCompact);
+    }
   };
 
   const modalContent = (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-[500] flex items-end sm:items-center justify-center bg-black/50 sm:p-4">
+        <div className="fixed inset-0 z-[500] flex items-end sm:items-center justify-center bg-black/55 backdrop-blur-[2px] sm:p-4">
           <motion.div
-            initial={{ y: '100%', opacity: 0.7 }}
+            initial={{ y: '100%', opacity: 0.85 }}
             animate={{ y: 0, opacity: 1 }}
-            exit={{ y: '100%', opacity: 0.7 }}
-            transition={{ type: 'spring', damping: 32, stiffness: 360 }}
-            className="bg-[#F4F6F9] w-full h-[100dvh] sm:h-[90vh] sm:max-w-[460px] sm:rounded-3xl relative z-10 flex flex-col overflow-hidden shadow-2xl"
+            exit={{ y: '100%', opacity: 0.85 }}
+            transition={{ type: 'spring', damping: 32, stiffness: 360, mass: 0.85 }}
+            className="bg-[#F4F5F7] w-full h-[100dvh] sm:h-[90vh] sm:max-w-[460px] sm:rounded-[28px] relative z-10 flex flex-col overflow-hidden shadow-2xl"
           >
-            {/* Blinkit-style Top Header Bar */}
+            {/* Instamart Scroll-Aware Sticky Top Bar */}
             <div
-              className="flex items-center gap-3 px-3.5 py-2.5 bg-white border-b border-gray-100 shrink-0 z-20"
-              style={{ paddingTop: 'calc(0.625rem + env(safe-area-inset-top, 0px))' }}
+              className="flex items-center gap-2 px-3 py-2 bg-white border-b border-[#EFEFF2] shrink-0 z-20"
+              style={{ paddingTop: 'calc(0.5rem + env(safe-area-inset-top, 0px))' }}
             >
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="Go back"
-                className="w-9 h-9 rounded-full flex items-center justify-center text-gray-900 hover:bg-gray-100 active:scale-90 transition-all shrink-0"
+                className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-gray-900 hover:bg-gray-100 active:scale-90 transition-all shrink-0"
               >
-                <ArrowLeft size={21} strokeWidth={2.2} />
+                <ArrowLeft size={21} strokeWidth={2.3} />
               </button>
+
+              <div className="flex-1 min-w-0">
+                <AnimatePresence mode="wait" initial={false}>
+                  {isHeaderCompact ? (
+                    <motion.div
+                      key="compact-title"
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -8 }}
+                      transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                      className="min-w-0"
+                    >
+                      <p className="text-[14px] font-extrabold text-gray-900 truncate leading-tight">
+                        {activeItem.name}
+                      </p>
+                      <p className="text-[11px] font-semibold text-gray-500 truncate tabular-nums">
+                        {effectiveVariant?.name || activeItem.unit || '1 pc'} · ₹{unitPrice}
+                      </p>
+                    </motion.div>
+                  ) : (
+                    <motion.button
+                      key="location-header"
+                      type="button"
+                      initial={{ opacity: 0, y: -8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: 8 }}
+                      transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                      onClick={() => setIsLocationPickerOpen(true)}
+                      className="w-full min-w-0 text-left py-1"
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <Zap size={13} className="text-[#FF5200] fill-[#FF5200] shrink-0" />
+                        <p className="text-[14px] font-extrabold text-gray-900 leading-tight truncate">
+                          {isHindi ? `${deliveryTime} में डिलीवरी` : `${deliveryTime} delivery`}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1 text-[11.5px] text-gray-500 mt-0.5">
+                        <span className="truncate">{addressLine}</span>
+                        <ChevronDown size={13} className="text-gray-700 shrink-0" />
+                      </div>
+                    </motion.button>
+                  )}
+                </AnimatePresence>
+              </div>
 
               <button
                 type="button"
-                onClick={() => setIsLocationPickerOpen(true)}
-                className="flex-1 min-w-0 text-left"
+                onClick={handleShare}
+                aria-label="Share product"
+                className="min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center text-gray-800 hover:bg-gray-100 active:scale-90 transition-all shrink-0"
               >
-                <p className="text-[15px] font-extrabold text-gray-900 leading-tight truncate">
-                  {isHindi ? `${deliveryTime} में डिलीवरी` : `Delivery in ${deliveryTime}`}
-                </p>
-                <div className="flex items-center gap-1 text-[12px] text-gray-500 mt-0.5">
-                  <span className="truncate">{addressLine}</span>
-                  <ChevronDown size={13} className="text-gray-700 shrink-0" />
-                </div>
+                <Share2 size={18} strokeWidth={2.2} />
               </button>
 
               <button
@@ -758,22 +940,31 @@ const FoodDetailModal: React.FC<FoodDetailModalProps> = ({ item, isOpen, onClose
                   navigate('/search');
                 }}
                 aria-label="Search products"
-                className="w-9 h-9 rounded-full flex items-center justify-center text-gray-900 hover:bg-gray-100 active:scale-90 transition-all shrink-0"
+                className="min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center text-gray-900 hover:bg-gray-100 active:scale-90 transition-all shrink-0"
               >
-                <Search size={20} strokeWidth={2.2} />
+                <Search size={19} strokeWidth={2.2} />
               </button>
             </div>
 
-            {/* Scrollable Body */}
-            <div ref={scrollContainerRef} className="overflow-y-auto flex-1 overscroll-contain">
-              {/* Full-Width Hero Product Gallery */}
-              <div className="relative bg-[#ECEAE4] select-none">
+            {/* Scrollable Instamart Body */}
+            <div
+              ref={scrollContainerRef}
+              onScroll={handleBodyScroll}
+              className="overflow-y-auto flex-1 overscroll-contain"
+            >
+              {/* Instamart Studio Showcase Gallery */}
+              <div className="relative bg-white pb-3 select-none">
                 <div
-                  className="relative aspect-[4/3.6] w-full overflow-hidden flex items-center justify-center cursor-zoom-in"
+                  className="relative w-full h-[290px] sm:h-[320px] overflow-hidden flex items-center justify-center cursor-zoom-in bg-gradient-to-b from-[#F8F8FA] via-[#FBFBFD] to-white"
                   onClick={() => setIsLightboxOpen(true)}
-                  onMouseEnter={() => setIsHovered(true)}
-                  onMouseLeave={() => setIsHovered(false)}
+                  onPointerEnter={(e) => {
+                    if (e.pointerType === 'mouse' && typeof window !== 'undefined' && window.innerWidth >= 640) {
+                      setIsHovered(true);
+                    }
+                  }}
+                  onPointerLeave={() => setIsHovered(false)}
                   onMouseMove={(e) => {
+                    if (!isHovered) return;
                     const rect = e.currentTarget.getBoundingClientRect();
                     const x = ((e.clientX - rect.left) / rect.width) * 100;
                     const y = ((e.clientY - rect.top) / rect.height) * 100;
@@ -782,13 +973,15 @@ const FoodDetailModal: React.FC<FoodDetailModalProps> = ({ item, isOpen, onClose
                   onTouchStart={handleGalleryTouchStart}
                   onTouchEnd={handleGalleryTouchEnd}
                 >
-                  <AnimatePresence mode="wait">
+                  <AnimatePresence mode="wait" custom={slideDirection} initial={false}>
                     <motion.img
-                      key={`${activeItem.id}-${selectedImageIdx}`}
-                      initial={{ opacity: 0.5, scale: 0.99 }}
-                      animate={{ opacity: isHovered ? 0 : 1, scale: 1 }}
-                      exit={{ opacity: 0.5 }}
-                      transition={{ duration: 0.16 }}
+                      key={`${activeItem.id}-${selectedImageIdx}-${currentHighRes}`}
+                      custom={slideDirection}
+                      variants={galleryVariants}
+                      initial="enter"
+                      animate="center"
+                      exit="exit"
+                      transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
                       src={currentHighRes}
                       alt={activeItem.name}
                       decoding="async"
@@ -801,34 +994,52 @@ const FoodDetailModal: React.FC<FoodDetailModalProps> = ({ item, isOpen, onClose
                           e.currentTarget.src = FALLBACK_IMG;
                         }
                       }}
-                      className="w-full h-full object-cover"
+                      className="w-full h-full object-contain p-5 drop-shadow-[0_12px_22px_rgba(15,23,42,0.08)]"
                     />
                   </AnimatePresence>
 
-                  {/* Desktop hover lens zoom */}
+                  {/* Desktop hover magnifier (never covers mobile screens) */}
                   {isHovered && (
                     <div
-                      className="hidden sm:block absolute inset-0 pointer-events-none bg-white"
+                      className="hidden sm:block absolute inset-0 z-10 pointer-events-none bg-white"
                       style={{
                         backgroundImage: `url(${currentHighRes})`,
                         backgroundPosition: `${zoomPos.x}% ${zoomPos.y}%`,
-                        backgroundSize: '240%',
+                        backgroundSize: '230%',
                         backgroundRepeat: 'no-repeat',
                       }}
                     />
                   )}
 
-                  {/* Left / Right gallery arrows */}
+                  {/* Instamart Top-Left Discount / Bestseller Tag */}
+                  <div className="absolute top-3 left-3 flex flex-col gap-1.5 items-start pointer-events-none">
+                    {discountPct > 0 && isAvailable && (
+                      <motion.div
+                        initial={{ scale: 0.9, opacity: 0 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        className="bg-[#FF5200] text-white text-[10.5px] font-black px-2.5 py-1 rounded-lg shadow-md shadow-[#FF5200]/25 tracking-wide"
+                      >
+                        {discountPct}% OFF
+                      </motion.div>
+                    )}
+                    {lowStockCount !== null && (
+                      <span className="bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold px-2 py-0.5 rounded-md">
+                        {isHindi ? `सिर्फ ${lowStockCount} बचा है` : `Only ${lowStockCount} left`}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Desktop Left/Right Gallery Arrows */}
                   {images.length > 1 && (
                     <>
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          setSelectedImageIdx((prev) => (prev - 1 + images.length) % images.length);
+                          goToImage(selectedImageIdx - 1);
                         }}
                         aria-label="Previous photo"
-                        className="absolute left-0 top-1/2 -translate-y-1/2 w-8 h-12 rounded-r-xl bg-black/50 text-white flex items-center justify-center active:scale-95 transition-transform"
+                        className="hidden sm:flex absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/95 border border-gray-200 shadow-sm items-center justify-center text-gray-800 active:scale-95"
                       >
                         <ChevronLeft size={18} />
                       </button>
@@ -836,33 +1047,42 @@ const FoodDetailModal: React.FC<FoodDetailModalProps> = ({ item, isOpen, onClose
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          setSelectedImageIdx((prev) => (prev + 1) % images.length);
+                          goToImage(selectedImageIdx + 1);
                         }}
                         aria-label="Next photo"
-                        className="absolute right-0 top-1/2 -translate-y-1/2 w-8 h-12 rounded-l-xl bg-black/50 text-white flex items-center justify-center active:scale-95 transition-transform"
+                        className="hidden sm:flex absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/95 border border-gray-200 shadow-sm items-center justify-center text-gray-800 active:scale-95"
                       >
                         <ChevronRight size={18} />
                       </button>
                     </>
                   )}
 
-                  {/* Favorite + Zoom corner controls */}
+                  {/* Top-Right Heart & Fullscreen Zoom */}
                   <div className="absolute top-3 right-3 flex flex-col gap-2">
                     {toggleFavorite && (
-                      <button
+                      <motion.button
                         type="button"
+                        whileTap={{ scale: 0.78 }}
                         onClick={(e) => {
                           e.stopPropagation();
                           toggleFavorite(activeItem.id);
                         }}
                         aria-label="Toggle favorite"
-                        className="w-9 h-9 rounded-full bg-white/95 shadow-sm flex items-center justify-center active:scale-90 transition-transform"
+                        className="w-10 h-10 rounded-full bg-white/95 border border-gray-100 shadow-sm flex items-center justify-center"
                       >
-                        <Heart
-                          size={17}
-                          className={cn(fav ? 'fill-red-500 text-red-500' : 'text-gray-700')}
-                        />
-                      </button>
+                        <motion.span
+                          key={fav ? 'fav' : 'no-fav'}
+                          initial={{ scale: 0.6 }}
+                          animate={{ scale: 1 }}
+                          transition={{ type: 'spring', stiffness: 520, damping: 18 }}
+                          className="flex items-center justify-center"
+                        >
+                          <Heart
+                            size={18}
+                            className={cn(fav ? 'fill-[#FF5200] text-[#FF5200]' : 'text-gray-700')}
+                          />
+                        </motion.span>
+                      </motion.button>
                     )}
                     <button
                       type="button"
@@ -871,77 +1091,148 @@ const FoodDetailModal: React.FC<FoodDetailModalProps> = ({ item, isOpen, onClose
                         setIsLightboxOpen(true);
                       }}
                       aria-label="Open fullscreen zoom"
-                      className="w-9 h-9 rounded-full bg-white/95 shadow-sm flex items-center justify-center text-gray-800 active:scale-90 transition-transform"
+                      className="w-10 h-10 rounded-full bg-white/95 border border-gray-100 shadow-sm flex items-center justify-center text-gray-800 active:scale-90 transition-transform"
                     >
                       <ZoomIn size={17} />
                     </button>
                   </div>
 
-                  {/* Pagination dots */}
+                  {/* Bottom-Left Express Delivery ETA Stamp */}
+                  <div className="absolute bottom-2.5 left-3.5 bg-white/95 backdrop-blur-sm border border-gray-200/80 rounded-lg px-2.5 py-1 flex items-center gap-1 text-[10px] font-extrabold text-gray-800 tracking-wide shadow-xs">
+                    <Zap size={11} className="text-[#1BA672] fill-[#1BA672]" />
+                    <span>{etaShort}</span>
+                  </div>
+
+                  {/* Instamart Expanding Gallery Dots */}
                   {images.length > 1 && (
-                    <div className="absolute bottom-7 left-1/2 -translate-x-1/2 flex items-center gap-1.5">
+                    <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-1.5 bg-white/85 backdrop-blur-sm px-2.5 py-1 rounded-full border border-gray-100">
                       {images.map((_, i) => (
                         <button
                           key={i}
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            setSelectedImageIdx(i);
+                            goToImage(i);
                           }}
                           aria-label={`Photo ${i + 1}`}
-                          className={cn(
-                            'h-1.5 rounded-full transition-all',
-                            selectedImageIdx === i ? 'w-4 bg-gray-800' : 'w-1.5 bg-black/25'
-                          )}
-                        />
+                          className="relative h-1.5 flex items-center"
+                        >
+                          <span
+                            className={cn(
+                              'block h-1.5 rounded-full transition-all duration-200',
+                              selectedImageIdx === i ? 'w-5 bg-[#FF5200]' : 'w-1.5 bg-gray-300'
+                            )}
+                          />
+                        </button>
                       ))}
                     </div>
                   )}
-
-                  {/* Blinkit bottom-left delivery ETA tab */}
-                  <div className="absolute bottom-0 left-3 bg-white rounded-t-xl px-2.5 py-1 flex items-center gap-1 text-[10px] font-extrabold text-gray-800 tracking-wide shadow-sm">
-                    <Clock size={11} className="text-gray-700" />
-                    <span>{etaShort}</span>
-                  </div>
                 </div>
+
+                {/* Multi-Photo Thumbnail Switcher */}
+                {images.length > 1 && (
+                  <div className="flex gap-2 overflow-x-auto px-4 pt-2 pb-1 hide-scrollbar">
+                    {images.map((img, i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        onClick={() => goToImage(i)}
+                        className={cn(
+                          'w-13 h-13 rounded-xl overflow-hidden border-2 p-1 bg-[#F8F8FA] shrink-0 transition-all',
+                          selectedImageIdx === i
+                            ? 'border-[#FF5200] bg-[#FFF7F2] scale-102'
+                            : 'border-gray-200 opacity-70 hover:opacity-100'
+                        )}
+                      >
+                        <img
+                          src={getCardImageUrl(img) || img}
+                          alt=""
+                          className="w-full h-full object-contain"
+                          referrerPolicy="no-referrer"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
-              {/* Main White Product Info Card */}
-              <div className="bg-white px-4 pt-3.5 pb-4 rounded-b-2xl shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
-                <div className="flex items-start justify-between gap-2">
-                  <h1 className="text-[20px] font-extrabold text-gray-900 leading-snug">
-                    {activeItem.name}
-                  </h1>
-                  {avgRating && (
-                    <span className="shrink-0 inline-flex items-center gap-1 text-[11px] font-bold text-[#0C831F] bg-[#0C831F]/10 px-2 py-0.5 rounded-md mt-0.5 tabular-nums">
-                      {avgRating}
-                      <Star size={10} className="fill-[#0C831F]" />
-                    </span>
-                  )}
-                </div>
-
+              {/* Main Product Summary & Instamart Pack Selector */}
+              <div className="bg-white mt-2 px-4 pt-4 pb-5 rounded-3xl shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
                 {(shopLabel || categoryName) && (
-                  <p className="text-[11px] text-gray-500 mt-1 flex items-center gap-1.5">
+                  <p className="text-[11px] font-semibold text-gray-500 flex items-center gap-1.5 mb-1">
                     {shopLabel && (
                       <>
-                        <Store size={11} className="text-gray-400" />
+                        <Store size={11} className="text-[#FF5200] shrink-0" />
                         <span>{shopLabel}</span>
                       </>
                     )}
-                    {shopLabel && categoryName && <span>·</span>}
+                    {shopLabel && categoryName && <span aria-hidden="true">·</span>}
                     {categoryName && <span>{categoryName}</span>}
                   </p>
                 )}
 
-                {/* Select Unit */}
-                <div className="mt-4">
-                  <h2 className="text-[13px] font-bold text-gray-800 mb-2.5">
-                    {isHindi ? 'पैक चुनें' : 'Select Unit'}
-                  </h2>
+                <div className="flex items-start justify-between gap-2.5">
+                  <h1 className="text-[20px] font-extrabold text-gray-900 leading-snug tracking-tight">
+                    {activeItem.name}
+                  </h1>
+                  {avgRating && (
+                    <button
+                      type="button"
+                      onClick={() => setShowReviews((prev) => !prev)}
+                      className="shrink-0 inline-flex items-center gap-1 text-[11px] font-extrabold text-[#1BA672] bg-[#EBF9F2] px-2 py-1 rounded-lg mt-0.5 tabular-nums active:scale-95 transition-transform"
+                    >
+                      <Star size={11} className="fill-[#1BA672]" />
+                      <span>{avgRating}</span>
+                      {itemReviews.length > 0 && (
+                        <span className="text-gray-500 font-semibold">({itemReviews.length})</span>
+                      )}
+                    </button>
+                  )}
+                </div>
+
+                {/* Live Rolling Price Summary */}
+                <div className="flex items-baseline gap-2 mt-2.5 tabular-nums flex-wrap">
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.span
+                      key={`${effectiveVariant?.id || 'default'}-${unitPrice}`}
+                      initial={{ y: 8, opacity: 0 }}
+                      animate={{ y: 0, opacity: 1 }}
+                      exit={{ y: -8, opacity: 0 }}
+                      transition={{ duration: 0.16 }}
+                      className="text-[22px] font-black text-gray-900 leading-none"
+                    >
+                      ₹{unitPrice}
+                    </motion.span>
+                  </AnimatePresence>
+                  {mrp && mrp > unitPrice && (
+                    <span className="text-[13px] text-gray-400 line-through">MRP ₹{mrp}</span>
+                  )}
+                  {savingsAmount > 0 && (
+                    <span className="text-[11px] font-extrabold text-[#1BA672]">
+                      Save ₹{savingsAmount}
+                    </span>
+                  )}
+                </div>
+
+                {/* Instamart Pack / Variant Cards */}
+                <div className="mt-4 pt-4 border-t border-[#F1F2F4]">
+                  <div className="flex items-center justify-between mb-2.5">
+                    <h2 className="text-[13px] font-extrabold text-gray-900">
+                      {isHindi ? 'पैकेट / मात्रा चुनें' : 'Choose Pack Size'}
+                    </h2>
+                    <span className="text-[11px] font-medium text-gray-500">
+                      {unitOptions.length} {unitOptions.length === 1 ? 'option' : 'options'}
+                    </span>
+                  </div>
                   <div className="flex gap-2.5 overflow-x-auto pb-1 hide-scrollbar">
                     {unitOptions.map((v) => {
-                      const isSelected =
-                        v.id === (effectiveVariant?.id || 'default');
+                      const isSelected = v.id === (effectiveVariant?.id || 'default');
+                      const variantCartQty =
+                        (cart || []).find(
+                          (c: any) =>
+                            `${c.id}-${c.selectedVariant?.id || 'default'}` ===
+                            `${activeItem.id}-${v.id}`
+                        )?.quantity || 0;
                       const vMrp =
                         v.mrp && v.mrp > v.price
                           ? v.mrp
@@ -953,58 +1244,150 @@ const FoodDetailModal: React.FC<FoodDetailModalProps> = ({ item, isOpen, onClose
                         (vMrp && vMrp > v.price
                           ? Math.round(((vMrp - v.price) / vMrp) * 100)
                           : 0);
+
                       return (
-                        <button
+                        <motion.button
                           key={v.id}
                           type="button"
+                          whileTap={{ scale: 0.96 }}
                           onClick={() => {
                             if (activeItem.variants?.length) setSelectedVariant(v);
                           }}
                           className={cn(
-                            'shrink-0 min-w-[116px] rounded-xl border overflow-hidden text-left transition-all',
+                            'shrink-0 min-w-[122px] rounded-2xl border text-left relative overflow-hidden transition-colors',
                             isSelected
-                              ? 'border-[#0C831F] bg-[#F2FBF4] shadow-[0_0_0_1px_rgba(12,131,31,0.12)]'
+                              ? 'border-[#FF5200] bg-[#FFF7F2]'
                               : 'border-gray-200 bg-white hover:border-gray-300'
                           )}
                         >
                           {vOff > 0 ? (
-                            <div className="bg-gradient-to-r from-[#2563EB] via-[#60A5FA] to-[#DBEAFE] px-2.5 py-0.5 text-[10px] font-extrabold text-white tracking-wide">
+                            <div
+                              className={cn(
+                                'px-2.5 py-0.5 text-[10px] font-extrabold tracking-wide',
+                                isSelected
+                                  ? 'bg-[#FF5200] text-white'
+                                  : 'bg-[#FFF0E8] text-[#D94600]'
+                              )}
+                            >
                               {vOff}% OFF
                             </div>
                           ) : (
                             <div className="h-2" />
                           )}
-                          <div className="px-2.5 py-2 tabular-nums">
-                            <p className="text-[12px] font-medium text-gray-800">{v.name}</p>
-                            <div className="flex items-baseline gap-1.5 mt-0.5">
-                              <span className="text-[14px] font-extrabold text-gray-900">
+
+                          <div className="px-3 py-2 tabular-nums">
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="text-[12.5px] font-bold text-gray-900">{v.name}</p>
+                              {variantCartQty > 0 && (
+                                <span className="text-[10px] font-black text-[#1BA672]">
+                                  ×{variantCartQty}
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-baseline gap-1.5 mt-1">
+                              <span className="text-[14px] font-black text-gray-900">
                                 ₹{v.price}
                               </span>
                               {vMrp && vMrp > v.price && (
                                 <span className="text-[11px] text-gray-400 line-through">
-                                  MRP ₹{vMrp}
+                                  ₹{vMrp}
                                 </span>
                               )}
                             </div>
                           </div>
-                        </button>
+                        </motion.button>
                       );
                     })}
                   </div>
                 </div>
 
-                {/* Collapsible View Product Details */}
-                <div className="mt-4 pt-3 border-t border-gray-100">
+                {/* Instamart 3-Pillar Service Guarantees */}
+                <div className="mt-4 pt-4 border-t border-[#F1F2F4] grid grid-cols-3 gap-2 text-center">
+                  <div className="flex flex-col items-center gap-1 py-1.5">
+                    <div className="w-8 h-8 rounded-full bg-[#FFF4EE] text-[#FF5200] flex items-center justify-center">
+                      <Zap size={15} />
+                    </div>
+                    <span className="text-[10.5px] font-bold text-gray-800 leading-tight">
+                      {etaShort}
+                    </span>
+                    <span className="text-[9.5px] text-gray-500">
+                      {isHindi ? 'तेज डिलीवरी' : 'Superfast'}
+                    </span>
+                  </div>
+                  <div className="flex flex-col items-center gap-1 py-1.5 border-x border-[#F1F2F4]">
+                    <div className="w-8 h-8 rounded-full bg-[#EBF9F2] text-[#1BA672] flex items-center justify-center">
+                      <ShieldCheck size={15} />
+                    </div>
+                    <span className="text-[10.5px] font-bold text-gray-800 leading-tight">
+                      {isHindi ? 'ताज़ा क्वालिटी' : 'Fresh Quality'}
+                    </span>
+                    <span className="text-[9.5px] text-gray-500">
+                      {isHindi ? 'क्वालिटी चेक' : 'Assured'}
+                    </span>
+                  </div>
+                  <div className="flex flex-col items-center gap-1 py-1.5">
+                    <div className="w-8 h-8 rounded-full bg-[#F3F4F6] text-gray-800 flex items-center justify-center">
+                      <RotateCcw size={15} />
+                    </div>
+                    <span className="text-[10.5px] font-bold text-gray-800 leading-tight">
+                      {isHindi ? 'आसान सहायता' : 'Easy Support'}
+                    </span>
+                    <span className="text-[9.5px] text-gray-500">
+                      {isHindi ? 'तुरंत मदद' : 'Doorstep Help'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Special Packing / Cooking Note Toggle */}
+                <div className="mt-3 pt-3 border-t border-[#F1F2F4]">
+                  <button
+                    type="button"
+                    onClick={() => setIsNoteOpen((p) => !p)}
+                    className="text-[12px] font-bold text-gray-700 hover:text-gray-900 flex items-center justify-between w-full py-1"
+                  >
+                    <span>
+                      {isHindi ? 'दुकानदार के लिए नोट जोड़ें (वैकल्पिक)' : 'Add note for shop (optional)'}
+                    </span>
+                    <span className="text-[11px] font-bold text-[#FF5200]">
+                      {isNoteOpen ? (isHindi ? 'छुपाएं' : 'Hide') : orderNote ? (isHindi ? 'बदलें' : 'Edit') : (isHindi ? '+ जोड़ें' : '+ Add')}
+                    </span>
+                  </button>
+                  <AnimatePresence initial={false}>
+                    {isNoteOpen && (
+                      <motion.div
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: 'auto', opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                        transition={{ duration: 0.18 }}
+                        className="overflow-hidden"
+                      >
+                        <input
+                          type="text"
+                          value={orderNote}
+                          onChange={(e) => setOrderNote(e.target.value)}
+                          placeholder={isHindi ? 'जैसे: थोड़ा हरा चुनें / कम मसाला...' : 'e.g. Pick fresh green pack, extra spicy...'}
+                          maxLength={120}
+                          className="mt-2 w-full bg-[#F6F7FA] border border-gray-200 rounded-xl px-3 py-2 text-xs text-gray-900 outline-none focus:border-[#FF5200]"
+                        />
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+
+                {/* Instamart Product Highlights & Details Accordion */}
+                <div className="mt-3 pt-3 border-t border-[#F1F2F4]">
                   <button
                     type="button"
                     onClick={() => setShowMoreDetails((prev) => !prev)}
-                    className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#0C831F]"
+                    className="w-full flex items-center justify-between py-1 text-left"
                   >
-                    <span>{isHindi ? 'उत्पाद विवरण देखें' : 'View product details'}</span>
+                    <span className="text-[14px] font-extrabold text-gray-900">
+                      {isHindi ? 'उत्पाद विवरण' : 'Product Highlights & Details'}
+                    </span>
                     <ChevronDown
-                      size={15}
+                      size={16}
                       className={cn(
-                        'transition-transform duration-200',
+                        'text-gray-600 transition-transform duration-200',
                         showMoreDetails && 'rotate-180'
                       )}
                     />
@@ -1019,40 +1402,48 @@ const FoodDetailModal: React.FC<FoodDetailModalProps> = ({ item, isOpen, onClose
                         transition={{ duration: 0.2 }}
                         className="overflow-hidden"
                       >
-                        <div className="pt-3 space-y-2.5 text-[12px] text-gray-600">
+                        <div className="pt-2.5 space-y-3 text-[12.5px] text-gray-600">
                           {activeItem.description && (
-                            <p className="leading-relaxed">{activeItem.description}</p>
+                            <p className="leading-relaxed text-gray-700">{activeItem.description}</p>
                           )}
-                          <div className="grid grid-cols-2 gap-3 pt-1">
+                          <div className="grid grid-cols-2 gap-3 pt-1 bg-[#F8F9FB] p-3 rounded-2xl">
                             <div>
-                              <span className="text-[11px] text-gray-400 block">
-                                {isHindi ? 'इकाई' : 'Net quantity'}
+                              <span className="text-[10.5px] text-gray-400 block">
+                                {isHindi ? 'मात्रा' : 'Pack Size'}
                               </span>
-                              <span className="font-semibold text-gray-900">
+                              <span className="font-bold text-gray-900">
                                 {effectiveVariant?.name || activeItem.unit || '1 pc'}
                               </span>
                             </div>
                             {shopLabel && (
                               <div>
-                                <span className="text-[11px] text-gray-400 block">
-                                  {isHindi ? 'दुकान' : 'Sold by'}
+                                <span className="text-[10.5px] text-gray-400 block">
+                                  {isHindi ? 'विक्रेता' : 'Seller'}
                                 </span>
-                                <span className="font-semibold text-gray-900">{shopLabel}</span>
+                                <span className="font-bold text-gray-900">{shopLabel}</span>
                               </div>
                             )}
                             <div>
-                              <span className="text-[11px] text-gray-400 block">
-                                {isHindi ? 'उपलब्धता' : 'Availability'}
+                              <span className="text-[10.5px] text-gray-400 block">
+                                {isHindi ? 'उपलब्धता' : 'Stock Status'}
                               </span>
-                              <span className="font-semibold text-[#0C831F]">
-                                {isAvailable ? 'In stock' : 'Out of stock'}
+                              <span className={cn('font-bold', isAvailable ? 'text-[#1BA672]' : 'text-red-500')}>
+                                {isAvailable
+                                  ? lowStockCount !== null
+                                    ? `${lowStockCount} left in stock`
+                                    : isHindi
+                                    ? 'उपलब्ध'
+                                    : 'In stock'
+                                  : isHindi
+                                  ? 'खत्म'
+                                  : 'Out of stock'}
                               </span>
                             </div>
                             <div>
-                              <span className="text-[11px] text-gray-400 block">
+                              <span className="text-[10.5px] text-gray-400 block">
                                 {isHindi ? 'भुगतान' : 'Payment'}
                               </span>
-                              <span className="font-semibold text-gray-900">Cash on Delivery</span>
+                              <span className="font-bold text-gray-900">Cash on Delivery</span>
                             </div>
                           </div>
                         </div>
@@ -1060,17 +1451,86 @@ const FoodDetailModal: React.FC<FoodDetailModalProps> = ({ item, isOpen, onClose
                     )}
                   </AnimatePresence>
                 </div>
+
+                {/* Verified Customer Reviews Accordion */}
+                <div className="mt-3 pt-3 border-t border-[#F1F2F4]">
+                  <button
+                    type="button"
+                    onClick={() => setShowReviews((prev) => !prev)}
+                    className="w-full flex items-center justify-between py-1 text-left"
+                  >
+                    <span className="text-[14px] font-extrabold text-gray-900">
+                      {isHindi
+                        ? `ग्राहकों की समीक्षा (${itemReviews.length})`
+                        : `Customer Reviews (${itemReviews.length})`}
+                    </span>
+                    <ChevronDown
+                      size={16}
+                      className={cn(
+                        'text-gray-600 transition-transform duration-200',
+                        showReviews && 'rotate-180'
+                      )}
+                    />
+                  </button>
+
+                  <AnimatePresence initial={false}>
+                    {showReviews && (
+                      <motion.div
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: 'auto', opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                        transition={{ duration: 0.2 }}
+                        className="overflow-hidden"
+                      >
+                        <div className="pt-2.5 space-y-2.5">
+                          {itemReviews.length === 0 ? (
+                            <p className="text-xs text-gray-500 py-2">
+                              {isHindi
+                                ? 'अभी कोई समीक्षा नहीं है। ऑर्डर के बाद अपनी समीक्षा दें!'
+                                : 'No written reviews yet. Order now and be the first to review!'}
+                            </p>
+                          ) : (
+                            itemReviews.slice(0, 4).map((rev: any) => (
+                              <div
+                                key={rev.id}
+                                className="bg-[#F8F9FB] rounded-2xl p-3 space-y-1 border border-gray-100"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-xs font-bold text-gray-900 truncate">
+                                    {rev.userName || 'Zypto Customer'}
+                                  </span>
+                                  <span className="inline-flex items-center gap-0.5 text-[11px] font-extrabold text-[#1BA672] tabular-nums shrink-0">
+                                    {rev.rating}
+                                    <Star size={10} className="fill-[#1BA672]" />
+                                  </span>
+                                </div>
+                                {rev.comment && (
+                                  <p className="text-xs text-gray-700 leading-relaxed">{rev.comment}</p>
+                                )}
+                                {rev.createdAt && (
+                                  <p className="text-[10px] text-gray-400">
+                                    {formatDate(rev.createdAt)}
+                                  </p>
+                                )}
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
               </div>
 
-              {/* People also bought — 3-column Blinkit grid */}
+              {/* Instamart "Frequently Bought Together" 3-Column Grid */}
               {alsoBoughtItems.length > 0 && (
-                <section className="bg-white mt-3 px-4 py-4 rounded-2xl shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
-                  <h2 className="text-[17px] font-extrabold text-gray-900 mb-3.5">
-                    {isHindi ? 'लोगों ने यह भी खरीदा' : 'People also bought'}
+                <section className="bg-white mt-2.5 px-4 py-4 rounded-3xl shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+                  <h2 className="text-[16px] font-extrabold text-gray-900 mb-3.5">
+                    {isHindi ? 'लोगों ने यह भी खरीदा' : 'Pair it with'}
                   </h2>
                   <div className="grid grid-cols-3 gap-2.5">
                     {alsoBoughtItems.map((prod) => (
-                      <BlinkitMiniCard
+                      <InstamartMiniCard
                         key={prod.id}
                         product={prod}
                         etaLabel={etaShort}
@@ -1084,7 +1544,7 @@ const FoodDetailModal: React.FC<FoodDetailModalProps> = ({ item, isOpen, onClose
                   </div>
                   <SeeAllStrip
                     items={alsoBoughtItems}
-                    label={isHindi ? 'सभी उत्पाद देखें' : 'See all products'}
+                    label={isHindi ? 'सभी उत्पाद देखें' : 'Browse full catalog'}
                     onClick={() => {
                       onClose();
                       navigate('/search');
@@ -1093,15 +1553,15 @@ const FoodDetailModal: React.FC<FoodDetailModalProps> = ({ item, isOpen, onClose
                 </section>
               )}
 
-              {/* Top products in this category — 3-column Blinkit grid */}
+              {/* Instamart "Similar Products" 3-Column Grid */}
               {topCategoryItems.length > 0 && (
-                <section className="bg-white mt-3 px-4 py-4 rounded-2xl shadow-[0_1px_2px_rgba(0,0,0,0.03)] mb-4">
-                  <h2 className="text-[17px] font-extrabold text-gray-900 mb-3.5">
-                    {isHindi ? 'इस श्रेणी के प्रमुख उत्पाद' : 'Top products in this category'}
+                <section className="bg-white mt-2.5 px-4 py-4 rounded-3xl shadow-[0_1px_2px_rgba(0,0,0,0.03)] mb-4">
+                  <h2 className="text-[16px] font-extrabold text-gray-900 mb-3.5">
+                    {isHindi ? 'मिलते-जुलते उत्पाद' : 'Similar Products'}
                   </h2>
                   <div className="grid grid-cols-3 gap-2.5">
                     {topCategoryItems.map((prod) => (
-                      <BlinkitMiniCard
+                      <InstamartMiniCard
                         key={prod.id}
                         product={prod}
                         etaLabel={etaShort}
@@ -1115,7 +1575,7 @@ const FoodDetailModal: React.FC<FoodDetailModalProps> = ({ item, isOpen, onClose
                   </div>
                   <SeeAllStrip
                     items={topCategoryItems}
-                    label={isHindi ? 'सभी उत्पाद देखें' : 'See all products'}
+                    label={isHindi ? 'और देखें' : 'Explore category'}
                     onClick={() => {
                       onClose();
                       navigate('/search');
@@ -1129,82 +1589,126 @@ const FoodDetailModal: React.FC<FoodDetailModalProps> = ({ item, isOpen, onClose
               )}
             </div>
 
-            {/* Sticky Bottom Purchase Bar — exact Blinkit styling */}
+            {/* Instamart Sticky Bottom CTA & Quick View Cart Dock */}
             <div
-              className="bg-white border-t border-gray-100 px-4 pt-2.5 flex items-center justify-between gap-3 shrink-0 shadow-[0_-4px_18px_rgba(0,0,0,0.05)]"
-              style={{ paddingBottom: 'calc(0.75rem + env(safe-area-inset-bottom, 0px))' }}
+              className="bg-white border-t border-gray-100 px-4 pt-2.5 flex flex-col gap-2 shrink-0 shadow-[0_-6px_22px_rgba(0,0,0,0.06)] z-20"
+              style={{ paddingBottom: 'calc(0.7rem + env(safe-area-inset-bottom, 0px))' }}
             >
-              <div className="min-w-0 leading-tight">
-                <p className="text-[12px] font-semibold text-gray-800 truncate">
-                  {effectiveVariant?.name || activeItem.unit || '1 pc'}
-                </p>
-                <div className="flex items-center gap-1.5 mt-0.5 tabular-nums flex-wrap">
-                  <span className="text-[17px] font-extrabold text-gray-900">₹{unitPrice}</span>
-                  {mrp && mrp > unitPrice && (
-                    <span className="text-[11px] text-gray-400 line-through">MRP ₹{mrp}</span>
-                  )}
-                  {discountPct > 0 && (
-                    <span className="text-[10px] font-bold text-[#2563EB] bg-[#EFF6FF] px-1.5 py-0.5 rounded">
-                      {discountPct}% OFF
-                    </span>
-                  )}
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0 leading-tight">
+                  <div className="flex items-center gap-1.5 tabular-nums flex-wrap">
+                    <AnimatePresence mode="wait" initial={false}>
+                      <motion.span
+                        key={unitPrice * Math.max(1, currentQty)}
+                        initial={{ y: 6, opacity: 0 }}
+                        animate={{ y: 0, opacity: 1 }}
+                        exit={{ y: -6, opacity: 0 }}
+                        transition={{ duration: 0.14 }}
+                        className="text-[18px] font-black text-gray-900"
+                      >
+                        ₹{unitPrice * Math.max(1, currentQty)}
+                      </motion.span>
+                    </AnimatePresence>
+                    {mrp && mrp > unitPrice && (
+                      <span className="text-[11px] text-gray-400 line-through">
+                        ₹{mrp * Math.max(1, currentQty)}
+                      </span>
+                    )}
+                    {discountPct > 0 && (
+                      <span className="text-[10px] font-extrabold text-[#FF5200]">
+                        {discountPct}% OFF
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] font-semibold text-gray-500 truncate mt-0.5">
+                    {effectiveVariant?.name || activeItem.unit || '1 pc'} · {isHindi ? 'सभी कर सहित' : 'Incl. all taxes'}
+                  </p>
                 </div>
-                <p className="text-[10px] text-gray-400 mt-0.5">
-                  {isHindi ? 'सभी कर सहित' : 'Inclusive of all taxes'}
-                </p>
-              </div>
 
-              <div className="shrink-0">
-                <AnimatePresence mode="wait" initial={false}>
-                  {!isAvailable ? (
-                    <span className="h-11 px-6 rounded-xl bg-gray-100 text-gray-500 text-sm font-bold flex items-center">
-                      {isHindi ? 'स्टॉक खत्म' : 'Out of stock'}
-                    </span>
-                  ) : currentQty > 0 ? (
-                    <motion.div
-                      key="pdp-stepper"
+                <div className="flex items-center gap-2 shrink-0">
+                  {totalItems > 0 && (
+                    <motion.button
+                      type="button"
                       initial={{ scale: 0.9, opacity: 0 }}
                       animate={{ scale: 1, opacity: 1 }}
-                      exit={{ scale: 0.9, opacity: 0 }}
-                      transition={{ duration: 0.14 }}
-                      className="h-11 flex items-center bg-[#0C831F] text-white rounded-xl overflow-hidden shadow-md shadow-[#0C831F]/25"
+                      whileTap={{ scale: 0.94 }}
+                      onClick={() => {
+                        onClose();
+                        navigate('/cart');
+                      }}
+                      className="h-11 px-3 rounded-2xl bg-[#FFF4EE] border border-[#FFD6C2] text-[#D94600] text-xs font-extrabold flex items-center gap-1.5 tabular-nums"
                     >
-                      <button
-                        type="button"
-                        onClick={() => updateCartItemQuantity(cartItemId, -1)}
-                        aria-label="Decrease quantity"
-                        className="w-11 h-full flex items-center justify-center active:bg-black/15"
-                      >
-                        <Minus size={17} strokeWidth={2.8} />
-                      </button>
-                      <span className="min-w-[28px] text-center text-sm font-extrabold tabular-nums">
-                        {currentQty}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => updateCartItemQuantity(cartItemId, 1)}
-                        aria-label="Increase quantity"
-                        className="w-11 h-full flex items-center justify-center active:bg-black/15"
-                      >
-                        <Plus size={17} strokeWidth={2.8} />
-                      </button>
-                    </motion.div>
-                  ) : (
-                    <motion.button
-                      key="pdp-add"
-                      type="button"
-                      initial={{ scale: 0.94, opacity: 0 }}
-                      animate={{ scale: 1, opacity: 1 }}
-                      exit={{ scale: 0.94, opacity: 0 }}
-                      whileTap={{ scale: 0.96 }}
-                      transition={{ duration: 0.14 }}
-                      onClick={() => addToCart(activeItem, effectiveVariant)}
-                      className="h-11 px-7 rounded-xl bg-[#0C831F] hover:bg-[#0A6E1A] text-white text-[14px] font-bold shadow-md shadow-[#0C831F]/25 transition-colors whitespace-nowrap"
-                    >
-                      {isHindi ? 'कार्ट में जोड़ें' : 'Add to cart'}
+                      <ShoppingBag size={14} />
+                      <span>{totalItems} · ₹{subtotal}</span>
                     </motion.button>
                   )}
-                </AnimatePresence>
+
+                  <AnimatePresence mode="wait" initial={false}>
+                    {!isAvailable ? (
+                      <span className="h-11 px-5 rounded-2xl bg-gray-100 text-gray-500 text-sm font-bold flex items-center">
+                        {isHindi ? 'स्टॉक खत्म' : 'Out of stock'}
+                      </span>
+                    ) : currentQty > 0 ? (
+                      <motion.div
+                        key="pdp-stepper"
+                        initial={{ scale: 0.9, opacity: 0 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        exit={{ scale: 0.9, opacity: 0 }}
+                        transition={{ type: 'spring', stiffness: 520, damping: 28 }}
+                        className="h-11 flex items-center bg-[#1BA672] text-white rounded-2xl overflow-hidden shadow-md shadow-[#1BA672]/25"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setQtyDirection(-1);
+                            updateCartItemQuantity(cartItemId, -1);
+                          }}
+                          aria-label="Decrease quantity"
+                          className="w-11 h-full flex items-center justify-center active:bg-black/15"
+                        >
+                          <Minus size={17} strokeWidth={2.8} />
+                        </button>
+                        <motion.span
+                          key={currentQty}
+                          initial={{ y: qtyDirection > 0 ? 10 : -10, opacity: 0 }}
+                          animate={{ y: 0, opacity: 1 }}
+                          transition={{ duration: 0.14 }}
+                          className="min-w-[26px] text-center text-sm font-black tabular-nums"
+                        >
+                          {currentQty}
+                        </motion.span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setQtyDirection(1);
+                            updateCartItemQuantity(cartItemId, 1);
+                          }}
+                          aria-label="Increase quantity"
+                          className="w-11 h-full flex items-center justify-center active:bg-black/15"
+                        >
+                          <Plus size={17} strokeWidth={2.8} />
+                        </button>
+                      </motion.div>
+                    ) : (
+                      <motion.button
+                        key="pdp-add"
+                        type="button"
+                        initial={{ scale: 0.94, opacity: 0 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        exit={{ scale: 0.94, opacity: 0 }}
+                        whileTap={{ scale: 0.96 }}
+                        transition={{ type: 'spring', stiffness: 520, damping: 28 }}
+                        onClick={() => {
+                          setQtyDirection(1);
+                          addToCart(activeItem, effectiveVariant, orderNote.trim() || undefined);
+                        }}
+                        className="h-11 px-6 rounded-2xl bg-[#1BA672] hover:bg-[#158F61] text-white text-[14px] font-extrabold shadow-md shadow-[#1BA672]/25 transition-colors whitespace-nowrap"
+                      >
+                        {isHindi ? 'कार्ट में जोड़ें' : 'Add to Cart'}
+                      </motion.button>
+                    )}
+                  </AnimatePresence>
+                </div>
               </div>
             </div>
           </motion.div>

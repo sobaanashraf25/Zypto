@@ -110,12 +110,14 @@ const Delivery: React.FC = () => {
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <button 
-                  onClick={() => window.open(`https://www.google.com/maps/dir/?api=1&destination=${order.address}`, '_blank')}
+                <a
+                  href={`https://www.openstreetmap.org/directions?to=${encodeURIComponent(order.address || '')}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="bg-gray-900 text-white py-4 rounded-2xl font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 active:scale-95 transition-transform"
                 >
                   <Navigation size={16} /> Navigate
-                </button>
+                </a>
                 <button 
                   onClick={() => markAsDelivered(order.id)}
                   className="bg-primary text-white py-4 rounded-2xl font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 shadow-lg shadow-primary/20 active:scale-95 transition-transform"
